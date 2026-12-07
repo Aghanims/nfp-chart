@@ -87,14 +87,6 @@
       .field input[type="number"] { width: 84px; }
       .field input[type="date"] { width: 168px; }
 
-      .reminder {
-        display: flex; gap: 10px; align-items: center;
-        background: var(--gold-soft); border: 1px solid var(--gold);
-        color: var(--ink); border-radius: 10px; padding: 9px 14px; margin-bottom: 12px;
-        font-weight: 700; font-size: 14.5px;
-      }
-      .reminder .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
-
       .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
       .chip {
         background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
@@ -124,7 +116,6 @@
       }
       .cell.head.daycol:hover { background: var(--plum-2); }
       .cell.head.sel { background: var(--plum-2); box-shadow: inset 0 0 0 2px #fff; }
-      .cell.head.gold { background: var(--gold); color: #3a2a00; }
       .cell.label {
         flex-direction: column; align-items: flex-start; justify-content: center;
         text-align: left; padding: 4px 10px; gap: 1px;
@@ -137,7 +128,6 @@
       .cell.label.section .sub { color: rgba(255,255,255,.85); }
       .cell.pink { background: var(--pink-row); }
       .cell.green { background: var(--green-row); }
-      .cell.goldcol { background: var(--gold-soft); }
       .cell.today-mark { position: relative; }
       .cell .today-dot {
         position: absolute; top: 3px; right: 3px; width: 6px; height: 6px;
@@ -242,9 +232,6 @@
 
       <!-- ============ CHART VIEW ============ -->
       <section id="view-chart">
-        <div class="reminder" id="reminder" hidden>
-          <span class="dot"></span><span>Day 6 reminder: do a self breast exam.</span>
-        </div>
         <div class="stats" id="stats"></div>
 
         <div class="card">
@@ -252,7 +239,7 @@
             <div class="chart-grid" id="chartGrid"></div>
           </div>
           <div class="chart-foot">
-            <span class="note"><strong>Peak Day</strong> is the last day of more fertile mucus before the drying up process begins. The gold <strong>Day 6</strong> column is the reminder to do a self breast exam. Tap any day to record its signs.</span>
+            <span class="note"><strong>Peak Day</strong> is the last day of more fertile mucus before the drying up process begins. Tap any day to record its signs.</span>
             <button class="btn small" id="extendBtn">+ 5 days</button>
           </div>
         </div>
@@ -459,8 +446,7 @@
 
         function dayCells(rowCls, contentFn) {
           for (var d = 1; d <= n; d++) {
-            var extra = rowCls === "head" && d === 6 ? " gold" : "";
-            var c = cell("daycol " + rowCls + extra + (d === selectedDay ? " sel" : ""), contentFn(d));
+            var c = cell("daycol " + rowCls + (d === selectedDay ? " sel" : ""), contentFn(d));
             c.dataset.day = d;
             if (rowCls === "head") {
               c.setAttribute("role", "button");
@@ -519,8 +505,6 @@
 
         drawPlot();
         renderStats(rise, sugg);
-        var rem = document.getElementById("reminder");
-        rem.hidden = !(tcd !== null && tcd >= 5 && tcd <= 7);
       }
 
       function renderStats(rise, sugg) {
