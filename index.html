@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>NFP Chart Web</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #faf7fc;
+        --surface: #ffffff;
+        --surface-2: #f3edf9;
+        --ink: #2c2137;
+        --muted: #6f6480;
+        --plum: #5b2a6e;
+        --plum-2: #7e57a8;
+        --plum-soft: #ede4f6;
+        --line: #ddd3ea;
+        --line-strong: #b9a6d4;
+        --gold: #f5b921;
+        --gold-soft: #fdeec3;
+        --pink-row: #f9dde7;
+        --green-row: #d8efc6;
+        --plot-line: #2c2137;
+        --danger: #b3372f;
+        --shadow: 0 1px 3px rgba(44, 33, 55, .12), 0 4px 14px rgba(44, 33, 55, .07);
+        --labelw: 208px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #16101f;
+          --surface: #221830;
+          --surface-2: #2b1e3e;
+          --ink: #f0eaf8;
+          --muted: #b3a6c9;
+          --plum: #43265c;
+          --plum-2: #9a7bc0;
+          --plum-soft: #33234a;
+          --line: #3d2c55;
+          --line-strong: #5d478a;
+          --gold: #f5b921;
+          --gold-soft: #4d3d10;
+          --pink-row: #472336;
+          --green-row: #2a4220;
+          --plot-line: #f0eaf8;
+          --danger: #ff9d94;
+          --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
+        }
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        font-size: 16px;
+        line-height: 1.45;
+        -webkit-font-smoothing: antialiased;
+      }
+      button, input, select { font: inherit; color: inherit; }
+      button { cursor: pointer; }
+      .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 14px 48px; }
+
+      /* ---------- toolbar / tabs ---------- */
+      .toolbar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+        justify-content: space-between; margin-bottom: 12px;
+      }
+      .tabs { display: flex; gap: 6px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
+      .tabs button {
+        border: 0; background: transparent; color: var(--muted);
+        padding: 8px 18px; min-height: 40px; border-radius: 999px; font-weight: 700;
+      }
+      .tabs button[aria-selected="true"] { background: var(--plum); color: #fff; }
+      .chart-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+      .field { display: flex; flex-direction: column; gap: 3px; }
+      .field label { font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+      .field input {
+        min-height: 40px; padding: 6px 10px; border: 1px solid var(--line-strong);
+        border-radius: 8px; background: var(--surface); color: var(--ink);
+      }
+      .field input[type="number"] { width: 84px; }
+      .field input[type="date"] { width: 168px; }
+
+      .reminder {
+        display: flex; gap: 10px; align-items: center;
+        background: var(--gold-soft); border: 1px solid var(--gold);
+        color: var(--ink); border-radius: 10px; padding: 9px 14px; margin-bottom: 12px;
+        font-weight: 700; font-size: 14.5px;
+      }
+      .reminder .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); }
+
+      .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+      .chip {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+        padding: 6px 13px; font-size: 13.5px; font-weight: 600; color: var(--muted);
+      }
+      .chip strong { color: var(--ink); }
+
+      /* ---------- chart grid ---------- */
+      .card {
+        background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+        box-shadow: var(--shadow); overflow: hidden;
+      }
+      .chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .chart-grid { display: grid; min-width: 100%; }
+      .cell {
+        border-right: 1px dashed var(--line); border-bottom: 1px solid var(--line);
+        display: flex; align-items: center; justify-content: center;
+        min-height: 30px; font-size: 13px; font-weight: 700; text-align: center;
+        padding: 2px 0; user-select: none;
+      }
+      .cell.daycol { cursor: pointer; }
+      .cell.daycol:hover { background: var(--plum-soft); }
+      .cell.sel { background: var(--plum-soft); box-shadow: inset 0 0 0 2px var(--plum-2); }
+      .cell.head {
+        background: var(--plum); color: #fff; font-size: 12.5px; min-height: 28px;
+        border-right-color: rgba(255,255,255,.25);
+      }
+      .cell.head.daycol:hover { background: var(--plum-2); }
+      .cell.head.sel { background: var(--plum-2); box-shadow: inset 0 0 0 2px #fff; }
+      .cell.head.gold { background: var(--gold); color: #3a2a00; }
+      .cell.label {
+        flex-direction: column; align-items: flex-start; justify-content: center;
+        text-align: left; padding: 4px 10px; gap: 1px;
+        background: var(--surface-2); color: var(--ink); font-size: 12.5px; line-height: 1.3;
+        border-right: 1px solid var(--line-strong); cursor: default;
+      }
+      .cell.label .short { display: none; }
+      .cell.label .sub { display: block; font-weight: 600; color: var(--muted); font-size: 11.5px; }
+      .cell.label.section { background: var(--plum-2); color: #fff; font-weight: 800; letter-spacing: .03em; }
+      .cell.label.section .sub { color: rgba(255,255,255,.85); }
+      .cell.pink { background: var(--pink-row); }
+      .cell.green { background: var(--green-row); }
+      .cell.goldcol { background: var(--gold-soft); }
+      .cell.today-mark { position: relative; }
+      .cell .today-dot {
+        position: absolute; top: 3px; right: 3px; width: 6px; height: 6px;
+        border-radius: 50%; background: var(--gold);
+      }
+      .plot-label { position: relative; background: var(--surface-2); border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); overflow: hidden; }
+      .plot-wrap { position: relative; border-bottom: 1px solid var(--line); }
+      .plot-wrap svg { display: block; }
+      .chart-foot {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        padding: 10px 14px; background: var(--surface-2); border-top: 1px solid var(--line);
+      }
+      .chart-foot .note { font-size: 13.5px; color: var(--muted); max-width: 640px; }
+      .btn {
+        min-height: 40px; padding: 8px 16px; border-radius: 9px; border: 1px solid var(--line-strong);
+        background: var(--surface); color: var(--ink); font-weight: 700;
+      }
+      .btn:hover { background: var(--plum-soft); }
+      .btn.primary { background: var(--plum); border-color: var(--plum); color: #fff; }
+      .btn.primary:hover { background: var(--plum-2); }
+      .btn.danger { color: var(--danger); border-color: var(--danger); }
+      .btn.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+
+      /* ---------- editor ---------- */
+      .editor { margin-top: 14px; padding: 16px; }
+      .editor h2 { margin: 0 0 2px; font-size: 19px; }
+      .editor .date-line { color: var(--muted); font-weight: 600; margin-bottom: 12px; font-size: 14.5px; }
+      .editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 22px; }
+      .group label.glabel { display: block; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+      .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+      .seg button {
+        min-height: 38px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line-strong);
+        background: var(--surface); font-weight: 700; font-size: 14px;
+      }
+      .seg button[aria-pressed="true"] { background: var(--plum); border-color: var(--plum); color: #fff; }
+      .editor input[type="number"], .editor input[type="text"] {
+        min-height: 40px; padding: 6px 10px; border: 1px solid var(--line-strong);
+        border-radius: 8px; background: var(--surface); width: 100%;
+      }
+      .editor .hint { font-size: 13.5px; color: var(--muted); margin-top: 10px; }
+      .editor .hint strong { color: var(--ink); }
+      .editor-actions { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+
+      /* ---------- data row ---------- */
+      .data-row { margin-top: 14px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .data-row .hint { font-size: 13.5px; color: var(--muted); flex: 1 1 240px; }
+      .status-line { font-size: 14px; font-weight: 700; margin-top: 10px; min-height: 20px; }
+
+      /* ---------- cycles & info ---------- */
+      .panel { padding: 18px; }
+      .panel h2 { margin: 0 0 6px; font-size: 20px; }
+      .panel p.lede { color: var(--muted); margin: 0 0 14px; }
+      .cycle-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+      .cycle-item {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--surface);
+      }
+      .cycle-item.active { border-color: var(--plum-2); box-shadow: inset 0 0 0 1px var(--plum-2); }
+      .cycle-item .meta { font-weight: 700; }
+      .cycle-item .meta span { display: block; font-weight: 600; color: var(--muted); font-size: 13.5px; }
+      .cycle-item .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px 26px; }
+      .info-sec h3 {
+        margin: 0 0 10px; font-size: 13px; letter-spacing: .05em; text-transform: uppercase;
+        background: var(--plum); color: #fff; padding: 7px 10px; border-radius: 7px;
+      }
+      .info-sec .field { margin-bottom: 10px; }
+      .info-sec .field input { width: 100%; }
+      .info-sec .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .info-note { font-size: 13.5px; color: var(--muted); font-style: italic; margin-top: 6px; }
+
+      @media (max-width: 700px) {
+        :root { --labelw: 104px; }
+        .cell.label .full { display: none; }
+        .cell.label .short { display: inline; }
+        .cell.label { font-size: 11.5px; padding: 4px 7px; }
+        .cell.label .sub { display: none; }
+        .wrap { padding: 10px 8px 40px; }
+        .tabs button { padding: 8px 13px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="toolbar">
+        <nav class="tabs" role="tablist" aria-label="Chart views">
+          <button role="tab" id="tab-chart" aria-selected="true" data-view="chart">Chart</button>
+          <button role="tab" id="tab-cycles" aria-selected="false" data-view="cycles">Cycles</button>
+          <button role="tab" id="tab-info" aria-selected="false" data-view="info">Chart Info</button>
+        </nav>
+        <div class="chart-controls" id="chartControls">
+          <div class="field">
+            <label for="chartNum">Chart #</label>
+            <input type="number" id="chartNum" min="1" step="1" />
+          </div>
+          <div class="field">
+            <label for="startDate">Cycle start date</label>
+            <input type="date" id="startDate" />
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ CHART VIEW ============ -->
+      <section id="view-chart">
+        <div class="reminder" id="reminder" hidden>
+          <span class="dot"></span><span>Day 6 reminder: do a self breast exam.</span>
+        </div>
+        <div class="stats" id="stats"></div>
+
+        <div class="card">
+          <div class="chart-scroll" id="chartScroll">
+            <div class="chart-grid" id="chartGrid"></div>
+          </div>
+          <div class="chart-foot">
+            <span class="note"><strong>Peak Day</strong> is the last day of more fertile mucus before the drying up process begins. The gold <strong>Day 6</strong> column is the reminder to do a self breast exam. Tap any day to record its signs.</span>
+            <button class="btn small" id="extendBtn">+ 5 days</button>
+          </div>
+        </div>
+
+        <div class="card editor" id="editor"></div>
+
+        <div class="card data-row">
+          <span class="hint">This page keeps entries only while it is open. Export a file to keep them — the JSON file can be re-imported here later, and the CSV opens in Excel.</span>
+          <button class="btn" id="exportBtn">Export JSON</button>
+          <button class="btn" id="csvBtn">Download CSV</button>
+          <button class="btn" id="importBtn">Import JSON</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden />
+        </div>
+        <div class="status-line" id="statusLine" role="status"></div>
+      </section>
+
+      <!-- ============ CYCLES VIEW ============ -->
+      <section id="view-cycles" hidden>
+        <div class="card panel">
+          <h2>Your cycles</h2>
+          <p class="lede">Each chart is one cycle, like one paper sheet. Start a new chart when a new cycle begins.</p>
+          <div class="cycle-list" id="cycleList"></div>
+          <button class="btn primary" id="newCycleBtn">Start new cycle chart</button>
+        </div>
+      </section>
+
+      <!-- ============ INFO VIEW ============ -->
+      <section id="view-info" hidden>
+        <div class="card panel">
+          <h2>Chart information</h2>
+          <p class="lede">The same details as the side panel of the paper PeakDay chart.</p>
+          <div class="info-grid">
+            <div class="info-sec">
+              <h3>Personal information</h3>
+              <div class="field"><label for="info-name">Name</label><input type="text" id="info-name" data-info="name" /></div>
+              <div class="field"><label for="info-email">Email</label><input type="text" id="info-email" data-info="email" /></div>
+              <div class="two">
+                <div class="field"><label for="info-age">Age</label><input type="number" id="info-age" data-info="age" /></div>
+                <div class="field"><label for="info-weight">Weight</label><input type="text" id="info-weight" data-info="weight" /></div>
+              </div>
+              <div class="field"><label for="info-height">Height</label><input type="text" id="info-height" data-info="height" /></div>
+            </div>
+            <div class="info-sec">
+              <h3>Cycle history</h3>
+              <div class="two">
+                <div class="field"><label for="info-prevShort">Previous variation — short</label><input type="number" id="info-prevShort" data-info="prevShort" /></div>
+                <div class="field"><label for="info-prevLong">Previous variation — long</label><input type="number" id="info-prevLong" data-info="prevLong" /></div>
+              </div>
+              <div class="field"><label for="info-basedOn">Cycle variation based on (recorded cycles)</label><input type="number" id="info-basedOn" data-info="basedOn" /></div>
+              <div class="field"><label for="info-basedLast">Earliest “first day of temperature rise” based on last (cycles, up to 12)</label><input type="number" id="info-basedLast" data-info="basedLast" /></div>
+              <div class="field">
+                <label>End of Phase I</label>
+                <div class="seg" id="phaseRuleSeg"></div>
+              </div>
+            </div>
+            <div class="info-sec">
+              <h3>Temperature information</h3>
+              <div class="field"><label for="info-tempTime">Temperature time</label><input type="text" id="info-tempTime" data-info="tempTime" placeholder="e.g. 6:30 AM" /></div>
+              <div class="field">
+                <label>Method</label>
+                <div class="seg" id="tempMethodSeg"></div>
+              </div>
+              <div class="field">
+                <label>Wearable device</label>
+                <div class="seg" id="deviceSeg"></div>
+              </div>
+              <div class="field"><label for="info-deviceOther">Other device</label><input type="text" id="info-deviceOther" data-info="deviceOther" /></div>
+              <p class="info-note">For accuracy, use the same temperature device for the entire cycle.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      "use strict";
+
+      /* ================= state ================= */
+      var DAY_DEFAULT = 35, DAY_MAX = 50;
+      var uid = 1;
+      function blankCycle(chartNum, startDate) {
+        return { id: uid++, chartNum: chartNum, startDate: startDate || "", dayCount: DAY_DEFAULT, days: {} };
+      }
+      function todayStr() {
+        var d = new Date();
+        var m = String(d.getMonth() + 1).padStart(2, "0");
+        var day = String(d.getDate()).padStart(2, "0");
+        return d.getFullYear() + "-" + m + "-" + day;
+      }
+      var state = {
+        info: {
+          name: "", email: "", age: "", height: "", weight: "",
+          prevShort: "", prevLong: "", basedOn: "", basedLast: "",
+          phaseRule: "", tempTime: "", tempMethod: "", device: "", deviceOther: ""
+        },
+        cycles: [blankCycle(1, todayStr())],
+        activeId: 1
+      };
+      var selectedDay = 1;
+      var view = "chart";
+
+      function activeCycle() {
+        for (var i = 0; i < state.cycles.length; i++) if (state.cycles[i].id === state.activeId) return state.cycles[i];
+        return state.cycles[0];
+      }
+      function dayData(cyc, d) { return cyc.days[d] || {}; }
+      function setDay(cyc, d, patch) {
+        var cur = Object.assign({}, cyc.days[d] || {});
+        Object.keys(patch).forEach(function (k) {
+          if (patch[k] === null || patch[k] === "" || patch[k] === false && k !== "coitus" && k !== "peak") delete cur[k];
+          else cur[k] = patch[k];
+        });
+        if (Object.keys(cur).length === 0) delete cyc.days[d]; else cyc.days[d] = cur;
+      }
+      function dayDate(cyc, d) {
+        if (!cyc.startDate) return null;
+        var dt = new Date(cyc.startDate + "T12:00:00");
+        if (isNaN(dt)) return null;
+        dt.setDate(dt.getDate() + (d - 1));
+        return dt;
+      }
+      var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      var MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      function fmtDate(dt) { return WD[dt.getDay()] + ", " + MO[dt.getMonth()] + " " + dt.getDate() + ", " + dt.getFullYear(); }
+
+      /* ================= chart math ================= */
+      function findRise(cyc) {
+        var t = function (d) { var v = dayData(cyc, d).temp; return (typeof v === "number") ? v : null; };
+        for (var s = 7; s <= cyc.dayCount - 2; s++) {
+          var lows = [], ok = true, i, v;
+          for (i = s - 6; i < s; i++) { v = t(i); if (v === null) { ok = false; break; } lows.push(v); }
+          if (!ok) continue;
+          var highs = [];
+          for (i = s; i < s + 3; i++) { v = t(i); if (v === null) { ok = false; break; } highs.push(v); }
+          if (!ok) continue;
+          var maxLow = Math.max.apply(null, lows);
+          if (highs[0] > maxLow && highs[1] > maxLow && highs[2] >= maxLow + 0.2) {
+            return { firstRise: s, coverline: Math.round((maxLow + 0.1) * 10) / 10 };
+          }
+        }
+        return null;
+      }
+      function suggestedPeak(cyc) {
+        var peak = null, lastMore = null;
+        for (var d = 1; d <= cyc.dayCount; d++) {
+          var m = dayData(cyc, d).mucus;
+          if (m === "more") { lastMore = d; }
+          else if ((m === "less" || m === "none") && lastMore !== null && d > lastMore) { peak = lastMore; }
+        }
+        return peak;
+      }
+      function markedPeak(cyc) {
+        for (var d = 1; d <= cyc.dayCount; d++) if (dayData(cyc, d).peak) return d;
+        return null;
+      }
+      function recordedCount(cyc) {
+        var n = 0;
+        Object.keys(cyc.days).forEach(function (k) { if (Object.keys(cyc.days[k]).length) n++; });
+        return n;
+      }
+      function todayCycleDay(cyc) {
+        if (!cyc.startDate) return null;
+        var start = new Date(cyc.startDate + "T12:00:00");
+        var now = new Date(); now.setHours(12, 0, 0, 0);
+        var diff = Math.round((now - start) / 86400000) + 1;
+        return (diff >= 1 && diff <= cyc.dayCount) ? diff : null;
+      }
+
+      /* ================= chart rendering ================= */
+      var grid = document.getElementById("chartGrid");
+      var PLOT_TOP = 99.0, PLOT_BOT = 96.8, PLOT_H = 264, PLOT_PAD = 12;
+      function yFor(temp, h) { return PLOT_PAD + (PLOT_TOP - temp) / (PLOT_TOP - PLOT_BOT) * (h - 2 * PLOT_PAD); }
+
+      function cell(cls, text) {
+        var div = document.createElement("div");
+        div.className = "cell " + cls;
+        if (text !== undefined && text !== null) div.textContent = text;
+        return div;
+      }
+      function labelCell(full, short, sub, extraCls) {
+        var div = document.createElement("div");
+        div.className = "cell label " + (extraCls || "");
+        var f = document.createElement("span"); f.className = "full"; f.textContent = full;
+        var s = document.createElement("span"); s.className = "short"; s.textContent = short;
+        div.appendChild(f); div.appendChild(s);
+        if (sub) { var sb = document.createElement("span"); sb.className = "sub"; sb.textContent = sub; div.appendChild(sb); }
+        return div;
+      }
+
+      var FLOW_SYM = { heavy: "✕", light: "╱", spotting: "●" };
+      var MUCUS_SYM = { none: "○", less: "⊖", more: "⊕" };
+      var SENS_SYM = { dry: "d", moist: "m", wet: "w", slippery: "sl" };
+      var CHAR_SYM = { nothing: "n", tacky: "t", stretchy: "s" };
+
+      function renderChart() {
+        var cyc = activeCycle();
+        var n = cyc.dayCount;
+        var rise = findRise(cyc);
+        var sugg = suggestedPeak(cyc);
+        var tcd = todayCycleDay(cyc);
+        grid.innerHTML = "";
+        grid.style.gridTemplateColumns = "var(--labelw) repeat(" + n + ", minmax(22px, 1fr))";
+        grid.style.minWidth = "calc(var(--labelw) + " + (n * 22) + "px)";
+
+        function dayCells(rowCls, contentFn) {
+          for (var d = 1; d <= n; d++) {
+            var extra = rowCls === "head" && d === 6 ? " gold" : "";
+            var c = cell("daycol " + rowCls + extra + (d === selectedDay ? " sel" : ""), contentFn(d));
+            c.dataset.day = d;
+            if (rowCls === "head") {
+              c.setAttribute("role", "button");
+              c.setAttribute("tabindex", "0");
+              c.setAttribute("aria-label", "Day " + d + " — select to record signs");
+            }
+            if (d === tcd && rowCls === "head") { var dot = document.createElement("span"); dot.className = "today-dot"; c.classList.add("today-mark"); c.appendChild(dot); }
+            grid.appendChild(c);
+          }
+        }
+
+        /* header rows */
+        grid.appendChild(labelCell("Day of Cycle", "Cycle day", "", "section"));
+        dayCells("head", function (d) { return d; });
+
+        grid.appendChild(labelCell("Day of Month", "Date", "", "section"));
+        dayCells("", function (d) { var dt = dayDate(cyc, d); return dt ? dt.getDate() : "–"; });
+
+        grid.appendChild(labelCell("Day of Week", "Weekday", "", "section"));
+        dayCells("", function (d) { var dt = dayDate(cyc, d); return dt ? WD[dt.getDay()][0] : "–"; });
+
+        /* temperature plot */
+        var pl = document.createElement("div");
+        pl.className = "plot-label"; pl.style.height = PLOT_H + "px";
+        pl.id = "plotLabel";
+        grid.appendChild(pl);
+        var pw = document.createElement("div");
+        pw.className = "plot-wrap"; pw.style.height = PLOT_H + "px";
+        pw.style.gridColumn = "2 / span " + n;
+        pw.id = "plotWrap";
+        grid.appendChild(pw);
+
+        /* fertility signs */
+        grid.appendChild(labelCell("Menstruation", "Flow", "Heavy ✕ · Light ╱ · Spotting ●", "section"));
+        dayCells("pink", function (d) { return FLOW_SYM[dayData(cyc, d).flow] || ""; });
+
+        grid.appendChild(labelCell("Coitus", "Coitus", "✓ = Coitus", "section"));
+        dayCells("", function (d) { return dayData(cyc, d).coitus ? "✓" : ""; });
+
+        grid.appendChild(labelCell("Peak Day", "Peak", "P = Peak Day", "section"));
+        dayCells("green", function (d) {
+          var dd = dayData(cyc, d);
+          if (dd.peak) return "P";
+          if (d === sugg) return "·P·";
+          return "";
+        });
+
+        grid.appendChild(labelCell("Mucus symbol", "Mucus", "No mucus ○ · Less-fertile ⊖ · More-fertile ⊕", "section"));
+        dayCells("", function (d) { return MUCUS_SYM[dayData(cyc, d).mucus] || ""; });
+
+        grid.appendChild(labelCell("Sensations", "Sensation", "Dry d · Moist m · Wet w · Slippery sl", "section"));
+        dayCells("", function (d) { return SENS_SYM[dayData(cyc, d).sensation] || ""; });
+
+        grid.appendChild(labelCell("Characteristics", "Character", "Nothing n · Tacky t · Stretchy s", "section"));
+        dayCells("", function (d) { return CHAR_SYM[dayData(cyc, d).char] || ""; });
+
+        drawPlot();
+        renderStats(rise, sugg);
+        var rem = document.getElementById("reminder");
+        rem.hidden = !(tcd !== null && tcd >= 5 && tcd <= 7);
+      }
+
+      function renderStats(rise, sugg) {
+        var cyc = activeCycle();
+        var peak = markedPeak(cyc);
+        var chips = [];
+        chips.push("Chart <strong>#" + cyc.chartNum + "</strong>");
+        chips.push("<strong>" + recordedCount(cyc) + "</strong> days recorded");
+        if (peak) chips.push("Peak Day: <strong>Day " + peak + "</strong>");
+        else if (sugg) chips.push("Suggested Peak Day: <strong>Day " + sugg + "</strong>");
+        if (rise) chips.push("First temperature rise: <strong>Day " + rise.firstRise + "</strong> · Coverline <strong>" + rise.coverline.toFixed(1) + "°F</strong>");
+        document.getElementById("stats").innerHTML = chips.map(function (c) { return '<span class="chip">' + c + "</span>"; }).join("");
+      }
+
+      function drawPlot() {
+        var pw = document.getElementById("plotWrap");
+        var pl = document.getElementById("plotLabel");
+        if (!pw || !pl) return;
+        var cyc = activeCycle();
+        var n = cyc.dayCount;
+        var w = pw.clientWidth, h = PLOT_H;
+        if (w < 10) { requestAnimationFrame(drawPlot); return; }
+        var rise = findRise(cyc);
+        var NS = "http://www.w3.org/2000/svg";
+        function el(tag, attrs) {
+          var e = document.createElementNS(NS, tag);
+          Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+          return e;
+        }
+        /* y-axis labels in the label cell */
+        pl.innerHTML = "";
+        var labSvg = el("svg", { width: "100%", height: h });
+        var t;
+        for (t = PLOT_BOT; t <= PLOT_TOP + 0.001; t += 0.2) {
+          var tt = el("text", { x: "92%", y: yFor(t, h) + 4, "text-anchor": "end", "font-size": "11.5", fill: "var(--muted)", "font-weight": "700" });
+          tt.textContent = t.toFixed(1);
+          labSvg.appendChild(tt);
+        }
+        var cap = el("text", { x: "8", y: "16", "font-size": "11.5", fill: "var(--muted)", "font-weight": "800" });
+        cap.textContent = "°F";
+        labSvg.appendChild(cap);
+        pl.appendChild(labSvg);
+
+        var svg = el("svg", { width: w, height: h });
+        var cellW = w / n;
+        var x = function (d) { return (d - 0.5) * cellW; };
+        /* horizontal gridlines */
+        for (t = PLOT_BOT; t <= PLOT_TOP + 0.001; t += 0.1) {
+          var major = Math.abs(t * 10 - Math.round(t * 10 / 5) * 5) < 0.01;
+          svg.appendChild(el("line", { x1: 0, x2: w, y1: yFor(t, h), y2: yFor(t, h), stroke: "var(--line)", "stroke-width": major ? 1.2 : 0.6 }));
+        }
+        /* vertical dashed day lines */
+        for (var d = 1; d <= n; d++) {
+          svg.appendChild(el("line", { x1: d * cellW, x2: d * cellW, y1: 0, y2: h, stroke: "var(--line)", "stroke-width": 0.6, "stroke-dasharray": "3 3" }));
+        }
+        if (rise) {
+          var cy = yFor(rise.coverline, h);
+          svg.appendChild(el("line", { x1: x(Math.max(1, rise.firstRise - 6)), x2: w, y1: cy, y2: cy, stroke: "var(--plum-2)", "stroke-width": 1.8, "stroke-dasharray": "7 4" }));
+          var cl = el("text", { x: w - 6, y: cy - 6, "text-anchor": "end", "font-size": "12", fill: "var(--plum-2)", "font-weight": "800" });
+          cl.textContent = "Coverline " + rise.coverline.toFixed(1);
+          svg.appendChild(cl);
+        }
+        /* temperature line */
+        var pts = [];
+        for (d = 1; d <= n; d++) {
+          var v = dayData(cyc, d).temp;
+          if (typeof v === "number") pts.push([d, v]);
+        }
+        if (pts.length > 1) {
+          var path = pts.map(function (p, i) { return (i === 0 ? "M" : "L") + x(p[0]).toFixed(1) + " " + yFor(p[1], h).toFixed(1); }).join(" ");
+          svg.appendChild(el("path", { d: path, fill: "none", stroke: "var(--plot-line)", "stroke-width": 2.2, "stroke-linejoin": "round" }));
+        }
+        pts.forEach(function (p) {
+          if (rise && p[0] === rise.firstRise) {
+            svg.appendChild(el("circle", { cx: x(p[0]), cy: yFor(p[1], h), r: 8, fill: "none", stroke: "var(--gold)", "stroke-width": 2.5 }));
+          }
+          var c = el("circle", { cx: x(p[0]), cy: yFor(p[1], h), r: 4.4, fill: "var(--plot-line)", stroke: "var(--surface)", "stroke-width": 1.4 });
+          c.style.cursor = "pointer";
+          c.dataset.day = p[0];
+          c.classList.add("plot-point");
+          svg.appendChild(c);
+        });
+        pw.innerHTML = "";
+        pw.appendChild(svg);
+      }
+
+      /* ================= editor ================= */
+      var editor = document.getElementById("editor");
+      var SEG_DEFS = [
+        { key: "flow", label: "Menstruation", options: [["", "None"], ["heavy", "Heavy ✕"], ["light", "Light ╱"], ["spotting", "Spotting ●"]] },
+        { key: "mucus", label: "Mucus symbol", options: [["", "Not recorded"], ["none", "No mucus ○"], ["less", "Less-fertile ⊖"], ["more", "More-fertile ⊕"]] },
+        { key: "sensation", label: "Sensation", options: [["", "Not recorded"], ["dry", "Dry d"], ["moist", "Moist m"], ["wet", "Wet w"], ["slippery", "Slippery sl"]] },
+        { key: "char", label: "Characteristics", options: [["", "Not recorded"], ["nothing", "Nothing n"], ["tacky", "Tacky t"], ["stretchy", "Stretchy s"]] }
+      ];
+      function segHTML(def, cur) {
+        return '<div class="seg" data-key="' + def.key + '">' + def.options.map(function (o) {
+          return '<button type="button" data-val="' + o[0] + '" aria-pressed="' + (String(cur || "") === o[0]) + '">' + o[1] + "</button>";
+        }).join("") + "</div>";
+      }
+      function renderEditor() {
+        var cyc = activeCycle();
+        var d = selectedDay;
+        var dd = dayData(cyc, d);
+        var dt = dayDate(cyc, d);
+        var sugg = suggestedPeak(cyc);
+        var html = "";
+        html += "<h2>Day " + d + "</h2>";
+        html += '<div class="date-line">' + (dt ? fmtDate(dt) : "Set the cycle start date above to see dates.") + "</div>";
+        html += '<div class="editor-grid">';
+        html += '<div class="group"><label class="glabel" for="tempInput">Basal temperature (°F)</label>' +
+          '<input type="number" id="tempInput" step="0.05" min="95" max="101" inputmode="decimal" placeholder="e.g. 97.6" value="' + (typeof dd.temp === "number" ? dd.temp : "") + '" /></div>';
+        SEG_DEFS.forEach(function (def) {
+          html += '<div class="group"><label class="glabel">' + def.label + "</label>" + segHTML(def, dd[def.key]) + "</div>";
+        });
+        html += '<div class="group"><label class="glabel">Coitus</label><div class="seg" data-key="coitus">' +
+          '<button type="button" data-val="" aria-pressed="' + (!dd.coitus) + '">No</button>' +
+          '<button type="button" data-val="yes" aria-pressed="' + (!!dd.coitus) + '">Yes ✓</button></div></div>';
+        html += '<div class="group"><label class="glabel">Peak Day</label><div class="seg" data-key="peak">' +
+          '<button type="button" data-val="" aria-pressed="' + (!dd.peak) + '">Not marked</button>' +
+          '<button type="button" data-val="yes" aria-pressed="' + (!!dd.peak) + '">Peak Day — P</button></div></div>';
+        html += '<div class="group"><label class="glabel" for="noteInput">Note</label>' +
+          '<input type="text" id="noteInput" placeholder="Optional note for this day" value="' + (dd.note ? escAttr(dd.note) : "") + '" /></div>';
+        html += "</div>";
+        if (sugg && !markedPeak(cyc)) {
+          html += '<p class="hint">Based on the mucus pattern, the suggested Peak Day is <strong>Day ' + sugg + "</strong> — the last day of more-fertile mucus before drying up begins. Mark it above if it matches what you observed.</p>";
+        }
+        html += '<div class="editor-actions"><button class="btn danger" id="clearDayBtn">Clear this day</button></div>';
+        editor.innerHTML = html;
+
+        document.getElementById("tempInput").addEventListener("input", function (e) {
+          var v = parseFloat(e.target.value);
+          setDay(cyc, d, { temp: isNaN(v) ? null : Math.round(v * 100) / 100 });
+          drawPlot(); refreshStats();
+        });
+        document.getElementById("noteInput").addEventListener("input", function (e) {
+          setDay(cyc, d, { note: e.target.value.trim() || null });
+        });
+        document.getElementById("noteInput").addEventListener("change", function () { refreshStats(); });
+        editor.querySelectorAll(".seg").forEach(function (seg) {
+          seg.addEventListener("click", function (e) {
+            var btn = e.target.closest("button"); if (!btn) return;
+            var key = seg.dataset.key, val = btn.dataset.val;
+            if (key === "coitus") setDay(cyc, d, { coitus: val === "yes" ? true : null });
+            else if (key === "peak") setDay(cyc, d, { peak: val === "yes" ? true : null });
+            else { var patch = {}; patch[key] = val || null; setDay(cyc, d, patch); }
+            renderChart(); renderEditor();
+          });
+        });
+        document.getElementById("clearDayBtn").addEventListener("click", function () {
+          delete cyc.days[d];
+          renderChart(); renderEditor();
+        });
+      }
+
+      /* ================= cycles view ================= */
+      function renderCycles() {
+        var list = document.getElementById("cycleList");
+        list.innerHTML = "";
+        state.cycles.forEach(function (cyc) {
+          var item = document.createElement("div");
+          item.className = "cycle-item" + (cyc.id === state.activeId ? " active" : "");
+          var start = cyc.startDate ? fmtDate(new Date(cyc.startDate + "T12:00:00")) : "No start date";
+          var peak = markedPeak(cyc), rise = findRise(cyc);
+          var bits = [start, recordedCount(cyc) + " days recorded"];
+          if (peak) bits.push("Peak Day " + peak);
+          if (rise) bits.push("Rise Day " + rise.firstRise);
+          item.innerHTML = '<div class="meta">Chart #' + cyc.chartNum + "<span>" + bits.join(" · ") + "</span></div>";
+          var actions = document.createElement("div");
+          actions.className = "actions";
+          if (cyc.id !== state.activeId) {
+            var open = document.createElement("button");
+            open.className = "btn small"; open.textContent = "Open";
+            open.addEventListener("click", function () {
+              state.activeId = cyc.id; selectedDay = 1;
+              syncControls(); renderAll(); switchView("chart");
+            });
+            actions.appendChild(open);
+          } else {
+            var tag = document.createElement("span");
+            tag.className = "chip"; tag.innerHTML = "<strong>Current chart</strong>";
+            actions.appendChild(tag);
+          }
+          if (state.cycles.length > 1) {
+            var del = document.createElement("button");
+            del.className = "btn small danger"; del.textContent = "Delete";
+            del.addEventListener("click", function () {
+              if (del.dataset.armed) {
+                state.cycles = state.cycles.filter(function (c) { return c.id !== cyc.id; });
+                if (state.activeId === cyc.id) state.activeId = state.cycles[0].id;
+                syncControls(); renderAll();
+              } else {
+                del.dataset.armed = "1"; del.textContent = "Tap again to delete";
+                setTimeout(function () { del.dataset.armed = ""; del.textContent = "Delete"; }, 3000);
+              }
+            });
+            actions.appendChild(del);
+          }
+          item.appendChild(actions);
+          list.appendChild(item);
+        });
+      }
+      document.getElementById("newCycleBtn").addEventListener("click", function () {
+        var maxNum = state.cycles.reduce(function (m, c) { return Math.max(m, c.chartNum); }, 0);
+        var cyc = blankCycle(maxNum + 1, todayStr());
+        state.cycles.push(cyc);
+        state.activeId = cyc.id; selectedDay = 1;
+        syncControls(); renderAll(); switchView("chart");
+        setStatus("Started Chart #" + cyc.chartNum + " — set its start date above if the cycle began on a different day.");
+      });
+
+      /* ================= info view ================= */
+      function segInto(elId, key, options) {
+        var el = document.getElementById(elId);
+        el.innerHTML = options.map(function (o) {
+          return '<button type="button" data-val="' + o[0] + '" aria-pressed="' + (state.info[key] === o[0]) + '">' + o[1] + "</button>";
+        }).join("");
+        el.addEventListener("click", function (e) {
+          var btn = e.target.closest("button"); if (!btn) return;
+          state.info[key] = btn.dataset.val;
+          el.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.val === state.info[key]); });
+        });
+      }
+      function renderInfo() {
+        document.querySelectorAll("[data-info]").forEach(function (inp) {
+          inp.value = state.info[inp.dataset.info] || "";
+        });
+        segInto("phaseRuleSeg", "phaseRule", [["", "Not set"], ["day56", "Day 5/6 Rule"], ["doering", "Doering Rule"]]);
+        segInto("tempMethodSeg", "tempMethod", [["", "Not set"], ["oral", "Oral"], ["wearable", "Wearable"], ["vaginal", "Vaginal"]]);
+        segInto("deviceSeg", "device", [["", "None"], ["ring", "Ring"], ["watch", "Watch"], ["armband", "Armband"], ["other", "Other"]]);
+      }
+      document.querySelectorAll("[data-info]").forEach(function (inp) {
+        inp.addEventListener("change", function () { state.info[inp.dataset.info] = inp.value; });
+      });
+
+      /* ================= export / import / csv ================= */
+      var statusTimer = null;
+      function setStatus(msg) {
+        var el = document.getElementById("statusLine");
+        el.textContent = msg;
+        clearTimeout(statusTimer);
+        statusTimer = setTimeout(function () { el.textContent = ""; }, 6000);
+      }
+      function download(name, text, type) {
+        var blob = new Blob([text], { type: type });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+      }
+      document.getElementById("exportBtn").addEventListener("click", function () {
+        download("nfp-chart-export.json", JSON.stringify({ app: "nfp-chart-web", version: 1, info: state.info, cycles: state.cycles, activeId: state.activeId }, null, 2), "application/json");
+        setStatus("Exported all charts and chart info as nfp-chart-export.json.");
+      });
+      document.getElementById("csvBtn").addEventListener("click", function () {
+        var cyc = activeCycle();
+        var rows = [["Day of Cycle"], ["Day of Month"], ["Day of Week"], ["Temperature (F)"], ["Menstruation"], ["Coitus"], ["Peak Day"], ["Mucus Symbol"], ["Sensation"], ["Characteristics"], ["Note"]];
+        for (var d = 1; d <= cyc.dayCount; d++) {
+          var dd = dayData(cyc, d), dt = dayDate(cyc, d);
+          rows[0].push(d);
+          rows[1].push(dt ? dt.getDate() : "");
+          rows[2].push(dt ? WD[dt.getDay()] : "");
+          rows[3].push(typeof dd.temp === "number" ? dd.temp : "");
+          rows[4].push(dd.flow || "");
+          rows[5].push(dd.coitus ? "yes" : "");
+          rows[6].push(dd.peak ? "P" : "");
+          rows[7].push(dd.mucus || "");
+          rows[8].push(dd.sensation || "");
+          rows[9].push(dd.char || "");
+          rows[10].push(dd.note ? String(dd.note).replace(/"/g, '""') : "");
+        }
+        var csv = rows.map(function (r) {
+          return r.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v + '"' : v; }).join(",");
+        }).join("\n");
+        download("nfp-chart-" + cyc.chartNum + ".csv", csv, "text/csv");
+        setStatus("Downloaded Chart #" + cyc.chartNum + " as a CSV file.");
+      });
+      function escAttr(s) {
+        return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+      function sanitizeCycle(c) {
+        var out = blankCycle(1, "");
+        var num = parseInt(c && c.chartNum, 10);
+        out.chartNum = (!isNaN(num) && num > 0) ? num : 1;
+        out.startDate = /^\d{4}-\d{2}-\d{2}$/.test((c && c.startDate) || "") ? c.startDate : "";
+        out.dayCount = Math.min(DAY_MAX, Math.max(28, parseInt(c && c.dayCount, 10) || DAY_DEFAULT));
+        out.days = {};
+        var srcDays = (c && c.days) || {};
+        Object.keys(srcDays).forEach(function (k) {
+          var d = parseInt(k, 10);
+          if (isNaN(d) || d < 1 || d > DAY_MAX) return;
+          var src = srcDays[k] || {}, dd = {};
+          if (typeof src.temp === "number" && isFinite(src.temp)) dd.temp = Math.round(src.temp * 100) / 100;
+          if (["heavy", "light", "spotting"].indexOf(src.flow) >= 0) dd.flow = src.flow;
+          if (["none", "less", "more"].indexOf(src.mucus) >= 0) dd.mucus = src.mucus;
+          if (["dry", "moist", "wet", "slippery"].indexOf(src.sensation) >= 0) dd.sensation = src.sensation;
+          if (["nothing", "tacky", "stretchy"].indexOf(src.char) >= 0) dd.char = src.char;
+          if (src.coitus === true) dd.coitus = true;
+          if (src.peak === true) dd.peak = true;
+          if (typeof src.note === "string" && src.note) dd.note = src.note.slice(0, 200);
+          if (Object.keys(dd).length) out.days[d] = dd;
+        });
+        return out;
+      }
+      var importFile = document.getElementById("importFile");
+      document.getElementById("importBtn").addEventListener("click", function () { importFile.click(); });
+      importFile.addEventListener("change", function () {
+        var f = importFile.files[0];
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var data = JSON.parse(reader.result);
+            if (!data || !Array.isArray(data.cycles) || !data.cycles.length) throw new Error("bad file");
+            state.info = Object.assign(state.info, data.info || {});
+            state.cycles = data.cycles.map(sanitizeCycle);
+            state.activeId = state.cycles[0].id;
+            selectedDay = 1;
+            syncControls(); renderAll();
+            setStatus("Imported " + state.cycles.length + " chart(s) from " + f.name + ".");
+          } catch (err) {
+            setStatus("That file could not be imported — it does not look like an NFP chart export.");
+          }
+          importFile.value = "";
+        };
+        reader.readAsText(f);
+      });
+
+      /* ================= wiring ================= */
+      function switchView(v) {
+        view = v;
+        ["chart", "cycles", "info"].forEach(function (name) {
+          document.getElementById("view-" + name).hidden = name !== v;
+          document.getElementById("tab-" + name).setAttribute("aria-selected", name === v);
+        });
+        document.getElementById("chartControls").style.visibility = v === "chart" ? "visible" : "hidden";
+        if (v === "cycles") renderCycles();
+        if (v === "info") renderInfo();
+        if (v === "chart") drawPlot();
+      }
+      document.querySelectorAll(".tabs button").forEach(function (btn) {
+        btn.addEventListener("click", function () { switchView(btn.dataset.view); });
+      });
+      function syncControls() {
+        var cyc = activeCycle();
+        document.getElementById("chartNum").value = cyc.chartNum;
+        document.getElementById("startDate").value = cyc.startDate || "";
+      }
+      document.getElementById("chartNum").addEventListener("change", function (e) {
+        var v = parseInt(e.target.value, 10);
+        if (!isNaN(v) && v > 0) { activeCycle().chartNum = v; renderChart(); }
+      });
+      document.getElementById("startDate").addEventListener("change", function (e) {
+        activeCycle().startDate = e.target.value;
+        renderChart(); renderEditor();
+      });
+      document.getElementById("extendBtn").addEventListener("click", function () {
+        var cyc = activeCycle();
+        if (cyc.dayCount < DAY_MAX) { cyc.dayCount = Math.min(DAY_MAX, cyc.dayCount + 5); renderChart(); renderEditor(); }
+      });
+      function refreshStats() {
+        var cyc = activeCycle();
+        renderStats(findRise(cyc), suggestedPeak(cyc));
+      }
+      function commitEditor() {
+        /* Save whatever is currently typed in the editor for the selected
+           day before anything re-renders — a rebuild would otherwise lose
+           a value that has not blurred yet. */
+        var cyc = activeCycle();
+        var t = document.getElementById("tempInput");
+        if (t) {
+          var v = parseFloat(t.value);
+          setDay(cyc, selectedDay, { temp: isNaN(v) ? null : Math.round(v * 100) / 100 });
+        }
+        var nt = document.getElementById("noteInput");
+        if (nt) setDay(cyc, selectedDay, { note: nt.value.trim() || null });
+      }
+      function selectDay(d) {
+        if (d !== selectedDay) commitEditor();
+        selectedDay = d;
+        renderChart(); renderEditor();
+        if (window.innerWidth < 700) editor.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      grid.addEventListener("pointerdown", function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        var t = e.target.closest("[data-day]");
+        if (!t) return;
+        selectDay(parseInt(t.dataset.day, 10));
+      });
+      grid.addEventListener("click", function (e) {
+        var t = e.target.closest("[data-day]");
+        if (!t) return;
+        selectDay(parseInt(t.dataset.day, 10));
+      });
+      grid.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        var t = e.target.closest("[data-day]");
+        if (!t) return;
+        e.preventDefault();
+        selectDay(parseInt(t.dataset.day, 10));
+      });
+      var resizeTimer = null;
+      window.addEventListener("resize", function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(drawPlot, 120);
+      });
+
+      function renderAll() { renderChart(); renderEditor(); renderCycles(); }
+      syncControls();
+      renderAll();
+    </script>
+  </body>
+</html>
