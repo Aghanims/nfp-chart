@@ -247,7 +247,7 @@
         <div class="card editor" id="editor"></div>
 
         <div class="card data-row">
-          <span class="hint">This page keeps entries only while it is open. Export a file to keep them — the JSON file can be re-imported here later, and the CSV opens in Excel.</span>
+          <span class="hint">Your entries are saved automatically in this browser on this device, so they will still be here when you come back. Export a JSON file as a backup — it can be re-imported here later, and the CSV opens in Excel.</span>
           <button class="btn" id="exportBtn">Export JSON</button>
           <button class="btn" id="csvBtn">Download CSV</button>
           <button class="btn" id="importBtn">Import JSON</button>
@@ -346,6 +346,28 @@
         return state.cycles[0];
       }
       function dayData(cyc, d) { return cyc.days[d] || {}; }
+      var STORAGE_KEY = "nfp-chart-web-v1";
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: "nfp-chart-web", version: 1, info: state.info, cycles: state.cycles, activeId: state.activeId }));
+        } catch (e) { /* storage unavailable (private mode / full) — page still works in-memory */ }
+      }
+      function loadState() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          var data = JSON.parse(raw);
+          if (!data || !Array.isArray(data.cycles) || !data.cycles.length) return false;
+          var savedActiveIdx = 0;
+          for (var i = 0; i < data.cycles.length; i++) {
+            if (data.cycles[i] && data.cycles[i].id === data.activeId) { savedActiveIdx = i; break; }
+          }
+          state.info = Object.assign({}, state.info, data.info || {});
+          state.cycles = data.cycles.map(sanitizeCycle);
+          state.activeId = state.cycles[savedActiveIdx] ? state.cycles[savedActiveIdx].id : state.cycles[0].id;
+          return true;
+        } catch (e) { return false; }
+      }
       function setDay(cyc, d, patch) {
         var cur = Object.assign({}, cyc.days[d] || {});
         Object.keys(patch).forEach(function (k) {
@@ -353,6 +375,7 @@
           else cur[k] = patch[k];
         });
         if (Object.keys(cur).length === 0) delete cyc.days[d]; else cyc.days[d] = cur;
+        saveState();
       }
       function dayDate(cyc, d) {
         if (!cyc.startDate) return null;
@@ -655,6 +678,7 @@
         });
         document.getElementById("clearDayBtn").addEventListener("click", function () {
           delete cyc.days[d];
+          saveState();
           renderChart(); renderEditor();
         });
       }
@@ -679,6 +703,7 @@
             open.className = "btn small"; open.textContent = "Open";
             open.addEventListener("click", function () {
               state.activeId = cyc.id; selectedDay = 1;
+              saveState();
               syncControls(); renderAll(); switchView("chart");
             });
             actions.appendChild(open);
@@ -694,6 +719,7 @@
               if (del.dataset.armed) {
                 state.cycles = state.cycles.filter(function (c) { return c.id !== cyc.id; });
                 if (state.activeId === cyc.id) state.activeId = state.cycles[0].id;
+                saveState();
                 syncControls(); renderAll();
               } else {
                 del.dataset.armed = "1"; del.textContent = "Tap again to delete";
@@ -711,6 +737,7 @@
         var cyc = blankCycle(maxNum + 1, todayStr());
         state.cycles.push(cyc);
         state.activeId = cyc.id; selectedDay = 1;
+        saveState();
         syncControls(); renderAll(); switchView("chart");
         setStatus("Started Chart #" + cyc.chartNum + " — set its start date above if the cycle began on a different day.");
       });
@@ -724,6 +751,7 @@
         el.addEventListener("click", function (e) {
           var btn = e.target.closest("button"); if (!btn) return;
           state.info[key] = btn.dataset.val;
+          saveState();
           el.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.val === state.info[key]); });
         });
       }
@@ -736,7 +764,8 @@
         segInto("deviceSeg", "device", [["", "None"], ["ring", "Ring"], ["watch", "Watch"], ["armband", "Armband"], ["other", "Other"]]);
       }
       document.querySelectorAll("[data-info]").forEach(function (inp) {
-        inp.addEventListener("change", function () { state.info[inp.dataset.info] = inp.value; });
+        inp.addEventListener("input", function () { state.info[inp.dataset.info] = inp.value; saveState(); });
+        inp.addEventListener("change", function () { state.info[inp.dataset.info] = inp.value; saveState(); });
       });
 
       /* ================= export / import / csv ================= */
@@ -823,6 +852,7 @@
             state.cycles = data.cycles.map(sanitizeCycle);
             state.activeId = state.cycles[0].id;
             selectedDay = 1;
+            saveState();
             syncControls(); renderAll();
             setStatus("Imported " + state.cycles.length + " chart(s) from " + f.name + ".");
           } catch (err) {
@@ -855,15 +885,16 @@
       }
       document.getElementById("chartNum").addEventListener("change", function (e) {
         var v = parseInt(e.target.value, 10);
-        if (!isNaN(v) && v > 0) { activeCycle().chartNum = v; renderChart(); }
+        if (!isNaN(v) && v > 0) { activeCycle().chartNum = v; saveState(); renderChart(); }
       });
       document.getElementById("startDate").addEventListener("change", function (e) {
         activeCycle().startDate = e.target.value;
+        saveState();
         renderChart(); renderEditor();
       });
       document.getElementById("extendBtn").addEventListener("click", function () {
         var cyc = activeCycle();
-        if (cyc.dayCount < DAY_MAX) { cyc.dayCount = Math.min(DAY_MAX, cyc.dayCount + 5); renderChart(); renderEditor(); }
+        if (cyc.dayCount < DAY_MAX) { cyc.dayCount = Math.min(DAY_MAX, cyc.dayCount + 5); saveState(); renderChart(); renderEditor(); }
       });
       function refreshStats() {
         var cyc = activeCycle();
@@ -913,6 +944,7 @@
       });
 
       function renderAll() { renderChart(); renderEditor(); renderCycles(); }
+      loadState();
       syncControls();
       renderAll();
     </script>
