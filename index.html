@@ -171,6 +171,22 @@
       .editor .hint strong { color: var(--ink); }
       .editor-actions { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
 
+      /* ---------- share banner ---------- */
+      .share-banner {
+        border: 2px solid var(--plum); border-radius: 14px; background: var(--surface);
+        box-shadow: var(--shadow); padding: 16px; margin-bottom: 14px;
+      }
+      .share-banner h2 { margin: 0 0 4px; font-size: 19px; }
+      .share-banner p { margin: 0 0 12px; color: var(--muted); }
+      .share-banner p strong { color: var(--ink); }
+      .share-banner .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+      .share-link-box { margin-top: 12px; flex: 1 1 100%; }
+      .share-link-box label { display: block; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+      .share-link-box input {
+        width: 100%; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line-strong);
+        border-radius: 8px; background: var(--surface-2); color: var(--ink); font-size: 13px;
+      }
+
       /* ---------- data row ---------- */
       .data-row { margin-top: 14px; padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
       .data-row .hint { font-size: 13.5px; color: var(--muted); flex: 1 1 240px; }
@@ -212,6 +228,14 @@
   </head>
   <body>
     <main class="wrap">
+      <div class="share-banner" id="shareBanner" hidden>
+        <h2>Someone shared a chart with you</h2>
+        <p id="shareBannerText"></p>
+        <div class="actions">
+          <button class="btn primary" id="shareAcceptBtn">Replace my saved chart with this one</button>
+          <button class="btn" id="shareDeclineBtn">Keep my chart</button>
+        </div>
+      </div>
       <div class="toolbar">
         <nav class="tabs" role="tablist" aria-label="Chart views">
           <button role="tab" id="tab-chart" aria-selected="true" data-view="chart">Chart</button>
@@ -247,11 +271,16 @@
         <div class="card editor" id="editor"></div>
 
         <div class="card data-row">
-          <span class="hint">Your entries are saved automatically in this browser on this device, so they will still be here when you come back. Export a JSON file as a backup — it can be re-imported here later, and the CSV opens in Excel.</span>
+          <span class="hint">Your entries are saved automatically in this browser on this device, so they will still be here when you come back. Use Copy share link to send the whole chart — all cycles and Chart Info — to someone by text; Export a JSON file as a backup that can be re-imported here later, and the CSV opens in Excel.</span>
+          <button class="btn primary" id="shareBtn">Copy share link</button>
           <button class="btn" id="exportBtn">Export JSON</button>
           <button class="btn" id="csvBtn">Download CSV</button>
           <button class="btn" id="importBtn">Import JSON</button>
           <input type="file" id="importFile" accept=".json,application/json" hidden />
+          <div class="share-link-box" id="shareLinkBox" hidden>
+            <label for="shareLinkInput">Your share link — tap to select, then copy</label>
+            <input type="text" id="shareLinkInput" readonly />
+          </div>
         </div>
         <div class="status-line" id="statusLine" role="status"></div>
       </section>
@@ -863,6 +892,116 @@
         reader.readAsText(f);
       });
 
+      /* ================= share link ================= */
+      function encodeShareText(json) {
+        var b64 = btoa(unescape(encodeURIComponent(json)));
+        return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+      function decodeShareText(s) {
+        var b64 = String(s).replace(/-/g, "+").replace(/_/g, "/");
+        while (b64.length % 4) b64 += "=";
+        return decodeURIComponent(escape(atob(b64)));
+      }
+      function sanitizeInfo(src) {
+        var out = {
+          name: "", email: "", age: "", height: "", weight: "",
+          prevShort: "", prevLong: "", basedOn: "", basedLast: "",
+          phaseRule: "", tempTime: "", tempMethod: "", device: "", deviceOther: ""
+        };
+        if (!src || typeof src !== "object") return out;
+        Object.keys(out).forEach(function (k) {
+          if (src[k] !== undefined && src[k] !== null) out[k] = String(src[k]).slice(0, 200);
+        });
+        if (["", "day56", "doering"].indexOf(out.phaseRule) < 0) out.phaseRule = "";
+        if (["", "oral", "wearable", "vaginal"].indexOf(out.tempMethod) < 0) out.tempMethod = "";
+        if (["", "ring", "watch", "armband", "other"].indexOf(out.device) < 0) out.device = "";
+        return out;
+      }
+      function applySharedData(data) {
+        state.info = sanitizeInfo(data.info);
+        state.cycles = data.cycles.map(sanitizeCycle);
+        var idx = 0;
+        for (var i = 0; i < state.cycles.length; i++) {
+          if (data.cycles[i] && data.activeId !== undefined && String(data.cycles[i].id) === String(data.activeId)) { idx = i; break; }
+        }
+        /* sanitizeCycle assigns fresh ids in order, so keep the same position */
+        state.activeId = state.cycles[idx].id;
+        selectedDay = 1;
+        saveState();
+        syncControls(); renderAll();
+      }
+      var SHARE_BASE = "https://aghanims.github.io/nfp-chart/";
+      function buildShareLink() {
+        var payload = { app: "nfp-chart-web", version: 1, info: state.info, cycles: state.cycles, activeId: state.activeId };
+        return SHARE_BASE + "#s=" + encodeShareText(JSON.stringify(payload));
+      }
+      document.getElementById("shareBtn").addEventListener("click", function () {
+        var link = buildShareLink();
+        var box = document.getElementById("shareLinkBox");
+        var input = document.getElementById("shareLinkInput");
+        box.hidden = false;
+        input.value = link;
+        function done(ok) {
+          input.focus();
+          input.select();
+          try { input.setSelectionRange(0, link.length); } catch (e) {}
+          setStatus(ok
+            ? "Share link copied — it contains the whole chart (all cycles, daily entries, and Chart Info). Paste it into a text to send it."
+            : "Your share link is shown below the buttons — tap it, select all, and copy it to send by text.");
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).then(function () { done(true); }, function () { done(false); });
+        } else {
+          try {
+            input.focus(); input.select();
+            done(!!document.execCommand("copy"));
+          } catch (e) { done(false); }
+        }
+      });
+      var pendingShared = null;
+      function clearShareHash() {
+        try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
+      }
+      function checkShareLink(hadSaved) {
+        var m = /(?:^#|[#&])s=([A-Za-z0-9\-_]+)/.exec(window.location.hash || "");
+        if (!m) return;
+        var data = null;
+        try {
+          data = JSON.parse(decodeShareText(m[1]));
+          if (!data || !Array.isArray(data.cycles) || !data.cycles.length) throw new Error("bad share link");
+        } catch (e) {
+          clearShareHash();
+          setStatus("That share link could not be opened — it looks incomplete or damaged. Your saved chart was not changed.");
+          return;
+        }
+        pendingShared = data;
+        var totalDays = 0;
+        data.cycles.forEach(function (c) { totalDays += Object.keys((c && c.days) || {}).length; });
+        var who = data.info && data.info.name ? " for <strong>" + escAttr(data.info.name) + "</strong>" : "";
+        var own = hadSaved
+          ? " You already have a chart saved on this device — loading the shared one will <strong>replace</strong> it. Nothing changes until you choose."
+          : " Loading it will save it on this device so you can keep viewing it here.";
+        document.getElementById("shareBannerText").innerHTML =
+          "This link contains a full chart" + who + ": <strong>" + data.cycles.length + " chart(s)</strong>, <strong>" + totalDays + " day(s)</strong> with entries, plus the Chart Info." + own;
+        document.getElementById("shareBanner").hidden = false;
+        document.getElementById("shareBanner").scrollIntoView({ block: "start" });
+      }
+      document.getElementById("shareAcceptBtn").addEventListener("click", function () {
+        if (!pendingShared) return;
+        applySharedData(pendingShared);
+        pendingShared = null;
+        document.getElementById("shareBanner").hidden = true;
+        clearShareHash();
+        switchView("chart");
+        setStatus("Shared chart loaded — it is now the chart saved on this device.");
+      });
+      document.getElementById("shareDeclineBtn").addEventListener("click", function () {
+        pendingShared = null;
+        document.getElementById("shareBanner").hidden = true;
+        clearShareHash();
+        setStatus("Kept your saved chart — the shared chart was not loaded.");
+      });
+
       /* ================= wiring ================= */
       function switchView(v) {
         view = v;
@@ -944,9 +1083,12 @@
       });
 
       function renderAll() { renderChart(); renderEditor(); renderCycles(); }
-      loadState();
+      var hadSavedChart = loadState();
       syncControls();
       renderAll();
+      var hasOwnEntries = hadSavedChart && (state.cycles.some(function (c) { return recordedCount(c) > 0; }) ||
+        Object.keys(state.info).some(function (k) { return state.info[k]; }));
+      checkShareLink(!!hasOwnEntries);
     </script>
   </body>
 </html>
