@@ -26,6 +26,7 @@
         --pink-row: #f7d3da;
         --green-row: #d8efc6;
         --plot-line: #3a1f26;
+        --phase3: #4c7a34;
         --danger: #b3372f;
         --shadow: 0 1px 3px rgba(58, 31, 38, .12), 0 4px 14px rgba(58, 31, 38, .07);
         --labelw: 208px;
@@ -47,6 +48,7 @@
           --pink-row: #4a2731;
           --green-row: #2a4220;
           --plot-line: #f7ecee;
+          --phase3: #a5d68a;
           --danger: #ff9d94;
           --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 14px rgba(0,0,0,.3);
         }
@@ -136,6 +138,25 @@
       .plot-label { position: relative; background: var(--surface-2); border-right: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); overflow: hidden; }
       .plot-wrap { position: relative; border-bottom: 1px solid var(--line); }
       .plot-wrap svg { display: block; }
+      /* ---------- thermal shift summary ---------- */
+      .thermal-summary {
+        padding: 12px 14px; border-top: 1px solid var(--line); background: var(--surface);
+        font-size: 14px;
+      }
+      .thermal-summary h3 { margin: 0 0 8px; font-size: 15px; color: var(--plum); }
+      .thermal-summary .steps { display: flex; flex-wrap: wrap; gap: 8px; }
+      .thermal-summary .step {
+        border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px;
+        background: var(--surface-2); font-weight: 600; color: var(--muted);
+      }
+      .thermal-summary .step strong { color: var(--ink); }
+      .thermal-summary .band-swatch {
+        display: inline-block; width: 26px; height: 10px; border-radius: 3px; vertical-align: middle;
+        background: rgba(142, 59, 82, .28); border-top: 2px solid var(--plum); border-bottom: 2px solid var(--danger);
+        margin-right: 6px;
+      }
+      .thermal-summary p { margin: 8px 0 0; color: var(--muted); }
+      .thermal-summary p strong { color: var(--ink); }
       .chart-foot {
         display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
         padding: 10px 14px; background: var(--surface-2); border-top: 1px solid var(--line);
@@ -262,8 +283,9 @@
           <div class="chart-scroll" id="chartScroll">
             <div class="chart-grid" id="chartGrid"></div>
           </div>
+          <div class="thermal-summary" id="thermalSummary"></div>
           <div class="chart-foot">
-            <span class="note"><strong>Peak Day</strong> is the last day of more fertile mucus before the drying up process begins. Tap any day to record its signs.</span>
+            <span class="note"><strong>Peak Day</strong> is the last day of more fertile mucus before the drying up process begins. On the temperature plot, the six temperatures before the rise are numbered 6 to 1 (right to left) as the Pre-Shift Six, the three rising temperatures are circled, and the shaded band between the LTL and HTL lines is the thermal shift. Tap any day to record its signs.</span>
             <button class="btn small" id="extendBtn">+ 5 days</button>
           </div>
         </div>
@@ -447,6 +469,99 @@
         for (var d = 1; d <= cyc.dayCount; d++) if (dayData(cyc, d).peak) return d;
         return null;
       }
+      function fmtTemp(v) {
+        var s = (Math.round(v * 100) / 100).toFixed(2);
+        if (s.charAt(s.length - 1) === "0") s = s.slice(0, -1);
+        return s;
+      }
+      /* ---- Sympto-Thermal method, as in the book ----
+         "3 Above 6": three temperatures in a row, close to Peak Day, all
+         higher than the six previous normal temperatures.
+         "Pre-Shift Six": those six lower temperatures immediately before
+         the rise, numbered backwards 6 to 1 from right to left.
+         LTL = highest of the Pre-Shift Six. HTL = LTL + 0.4°F.
+         The band between LTL and HTL is the thermal shift.
+         Phase 3 (Sympto-Thermal Rule) begins on the evening of the third
+         day of drying up after Peak Day, combined with three normal
+         post-peak temperatures above the LTL, the third at or above the
+         HTL. If the third is not at or above the HTL, wait one additional
+         day for another temperature above the LTL.
+         There is no "disturbed" flag in this chart, so every recorded
+         temperature counts as a normal temperature. */
+      function analyzeThermalShift(cyc) {
+        function t(d) { var v = dayData(cyc, d).temp; return (typeof v === "number") ? v : null; }
+        var peak = markedPeak(cyc);
+        var peakIsSuggested = false;
+        if (!peak) { peak = suggestedPeak(cyc); if (peak) peakIsSuggested = true; }
+        var candidates = [];
+        for (var s = 7; s <= cyc.dayCount - 2; s++) {
+          var lows = [], ok = true, i, v;
+          for (i = s - 6; i < s; i++) { v = t(i); if (v === null) { ok = false; break; } lows.push({ day: i, temp: v }); }
+          if (!ok) continue;
+          var highs = [];
+          for (i = s; i < s + 3; i++) { v = t(i); if (v === null) { ok = false; break; } highs.push({ day: i, temp: v }); }
+          if (!ok) continue;
+          var maxLow = Math.max.apply(null, lows.map(function (o) { return o.temp; }));
+          if (highs.every(function (o) { return o.temp > maxLow; })) {
+            var ltl = Math.round(maxLow * 100) / 100;
+            candidates.push({ firstRise: s, preShift: lows, rise: highs, ltl: ltl, htl: Math.round((ltl + 0.4) * 100) / 100 });
+          }
+        }
+        var chosen = null;
+        if (candidates.length) {
+          if (peak) {
+            var near = candidates.filter(function (c) { return c.firstRise >= peak - 3 && c.firstRise <= peak + 3; });
+            var pool = near.length ? near.slice() : candidates.slice();
+            pool.sort(function (a, b) {
+              var da = Math.abs(a.firstRise - (peak + 1)), db = Math.abs(b.firstRise - (peak + 1));
+              return da - db || a.firstRise - b.firstRise;
+            });
+            chosen = pool[0];
+          } else {
+            chosen = candidates[0];
+          }
+        }
+        /* Pre-Shift Six numbering: backwards 6 to 1, right to left */
+        if (chosen) {
+          chosen.preShift = chosen.preShift.map(function (o, idx) {
+            return { day: o.day, temp: o.temp, num: chosen.preShift.length - idx };
+          });
+        }
+        var postPeak = [], drying3 = null, dryingCount = 0, phase3Day = null, phase3Pending = null, phase3Delayed = false;
+        if (chosen && peak) {
+          var d, tv;
+          for (d = peak + 1; d <= cyc.dayCount; d++) {
+            tv = t(d);
+            if (tv !== null && tv > chosen.ltl) postPeak.push({ day: d, temp: tv });
+          }
+          /* Drying-up days must be observed: only a day with recorded
+             less-fertile / no mucus, or a recorded dry / moist sensation,
+             counts. A day with nothing recorded is unknown, not dry. */
+          for (d = peak + 1; d <= cyc.dayCount; d++) {
+            var dd = dayData(cyc, d);
+            var observedDry = dd.mucus === "none" || dd.mucus === "less" ||
+              (!dd.mucus && (dd.sensation === "dry" || dd.sensation === "moist"));
+            if (observedDry) {
+              dryingCount++;
+              if (dryingCount === 3) { drying3 = d; break; }
+            }
+          }
+          if (postPeak.length >= 3 && drying3 !== null) {
+            var third = postPeak[2];
+            var base = Math.max(drying3, third.day);
+            if (third.temp >= chosen.htl) phase3Day = base;
+            else if (postPeak.length >= 4) { phase3Day = Math.max(base, postPeak[3].day); phase3Delayed = true; }
+            else phase3Pending = "below-htl";
+          } else {
+            phase3Pending = "waiting";
+          }
+        }
+        return {
+          peakDay: peak, peakIsSuggested: peakIsSuggested, shift: chosen,
+          postPeak: postPeak, drying3: drying3, dryingCount: dryingCount,
+          phase3Day: phase3Day, phase3Pending: phase3Pending, phase3Delayed: phase3Delayed
+        };
+      }
       function recordedCount(cyc) {
         var n = 0;
         Object.keys(cyc.days).forEach(function (k) { if (Object.keys(cyc.days[k]).length) n++; });
@@ -556,19 +671,71 @@
         dayCells("", function (d) { return CHAR_SYM[dayData(cyc, d).char] || ""; });
 
         drawPlot();
-        renderStats(rise, sugg);
+        renderStats(rise, sugg, analyzeThermalShift(cyc));
       }
 
-      function renderStats(rise, sugg) {
+      function renderStats(rise, sugg, analysis) {
         var cyc = activeCycle();
         var peak = markedPeak(cyc);
+        if (!analysis) analysis = analyzeThermalShift(cyc);
         var chips = [];
         chips.push("Chart <strong>#" + cyc.chartNum + "</strong>");
         chips.push("<strong>" + recordedCount(cyc) + "</strong> days recorded");
         if (peak) chips.push("Peak Day: <strong>Day " + peak + "</strong>");
         else if (sugg) chips.push("Suggested Peak Day: <strong>Day " + sugg + "</strong>");
-        if (rise) chips.push("First temperature rise: <strong>Day " + rise.firstRise + "</strong> · Coverline <strong>" + rise.coverline.toFixed(1) + "°F</strong>");
+        if (analysis.shift) {
+          chips.push("LTL: <strong>" + fmtTemp(analysis.shift.ltl) + "°F</strong>");
+          chips.push("HTL: <strong>" + fmtTemp(analysis.shift.htl) + "°F</strong>");
+        } else if (rise) {
+          chips.push("First temperature rise: <strong>Day " + rise.firstRise + "</strong>");
+        }
+        if (analysis.phase3Day) chips.push("Phase 3 begins: <strong>evening of Day " + analysis.phase3Day + "</strong>");
         document.getElementById("stats").innerHTML = chips.map(function (c) { return '<span class="chip">' + c + "</span>"; }).join("");
+        renderThermalSummary(analysis);
+      }
+
+      function renderThermalSummary(analysis) {
+        var box = document.getElementById("thermalSummary");
+        if (!box) return;
+        if (!analysis) analysis = analyzeThermalShift(activeCycle());
+        var sh = analysis.shift;
+        if (!sh) {
+          box.innerHTML = "<h3>Thermal shift — Sympto-Thermal method</h3>" +
+            "<p>No thermal shift found yet. The chart is looking for the <strong>&ldquo;3 Above 6&rdquo;</strong>: three temperatures in a row, close to Peak Day, all higher than the six normal temperatures before them. Once it finds them, it will number the <strong>Pre-Shift Six</strong> (6 to 1, right to left), draw the <strong>LTL</strong> at the highest of those six, the <strong>HTL</strong> at LTL + 0.4&deg;F, and shade the thermal shift band between them.</p>";
+          return;
+        }
+        var preFirst = sh.preShift[0].day, preLast = sh.preShift[sh.preShift.length - 1].day;
+        var riseDays = sh.rise.map(function (o) { return o.day; }).join(", ");
+        var html = "<h3>Thermal shift — Sympto-Thermal method</h3>";
+        html += '<div class="steps">';
+        html += '<span class="step">Pre-Shift Six: <strong>Days ' + preFirst + "&ndash;" + preLast + "</strong> (numbered 6 to 1)</span>";
+        html += '<span class="step">&ldquo;3 Above 6&rdquo;: <strong>Days ' + riseDays + "</strong></span>";
+        html += '<span class="step">LTL: <strong>' + fmtTemp(sh.ltl) + "&deg;F</strong> &mdash; highest of the Pre-Shift Six</span>";
+        html += '<span class="step">HTL: <strong>' + fmtTemp(sh.htl) + "&deg;F</strong> &mdash; LTL + 0.4&deg;F</span>";
+        html += '<span class="step"><span class="band-swatch"></span>Thermal shift: <strong>' + fmtTemp(sh.ltl) + "&ndash;" + fmtTemp(sh.htl) + "&deg;F</strong></span>";
+        if (analysis.peakDay) html += '<span class="step">Peak Day: <strong>Day ' + analysis.peakDay + "</strong>" + (analysis.peakIsSuggested ? " (suggested from mucus)" : "") + "</span>";
+        html += "</div>";
+        if (analysis.phase3Day) {
+          var third = analysis.postPeak[2];
+          if (analysis.phase3Delayed) {
+            var fourth = analysis.postPeak[3];
+            html += "<p><strong>Phase 3 begins on the evening of Day " + analysis.phase3Day + "</strong> by the Sympto-Thermal Rule, with the extra wait: the third day of drying up after Peak Day is Day " + analysis.drying3 +
+              ", and there are three normal post-peak temperatures above the LTL (Days " + analysis.postPeak.slice(0, 3).map(function (o) { return o.day; }).join(", ") +
+              "), but the third (" + fmtTemp(third.temp) + "&deg;F, Day " + third.day + ") is below the HTL (" + fmtTemp(sh.htl) + "&deg;F), so Phase 3 waited one additional day for another temperature above the LTL — Day " + fourth.day + " (" + fmtTemp(fourth.temp) + "&deg;F). A vertical line marks it on the plot.</p>";
+          } else {
+            html += "<p><strong>Phase 3 begins on the evening of Day " + analysis.phase3Day + "</strong> by the Sympto-Thermal Rule: the third day of drying up after Peak Day is Day " + analysis.drying3 +
+              ", and there are three normal post-peak temperatures above the LTL (Days " + analysis.postPeak.slice(0, 3).map(function (o) { return o.day; }).join(", ") +
+              "), with the third (" + fmtTemp(third.temp) + "&deg;F) at or above the HTL. A vertical line marks it on the plot.</p>";
+          }
+        } else if (!analysis.peakDay) {
+          html += "<p>The thermal shift is confirmed, so ovulation has already occurred. <strong>Phase 3 can't be dated yet</strong> — the Sympto-Thermal Rule also needs a Peak Day. Mark Peak Day (or record mucus so the chart can suggest it) and the Phase 3 start will appear here.</p>";
+        } else if (analysis.phase3Pending === "below-htl") {
+          html += "<p><strong>Phase 3 has not begun yet:</strong> the third post-peak temperature above the LTL (" + fmtTemp(analysis.postPeak[2].temp) + "&deg;F) is below the HTL (" + fmtTemp(sh.htl) + "&deg;F), so by the Sympto-Thermal Rule you wait one additional day for another temperature above the LTL.</p>";
+        } else {
+          html += "<p><strong>Phase 3 has not begun yet:</strong> the Sympto-Thermal Rule needs three recorded days of drying up after Peak Day (Day " + analysis.peakDay + ") — so far <strong>" + analysis.dryingCount + "</strong> recorded — together with three normal post-peak temperatures above the LTL" +
+            (analysis.postPeak.length ? " — so far there " + (analysis.postPeak.length === 1 ? "is <strong>1</strong>" : "are <strong>" + analysis.postPeak.length + "</strong>") : " — so far there are <strong>none</strong>") + ". Days with no mucus recorded don't count as drying-up days.</p>";
+        }
+        box.innerHTML = html;
       }
 
       function drawPlot() {
@@ -612,12 +779,48 @@
         for (var d = 1; d <= n; d++) {
           svg.appendChild(el("line", { x1: d * cellW, x2: d * cellW, y1: 0, y2: h, stroke: "var(--line)", "stroke-width": 0.6, "stroke-dasharray": "3 3" }));
         }
-        if (rise) {
-          var cy = yFor(rise.coverline, h);
-          svg.appendChild(el("line", { x1: x(Math.max(1, rise.firstRise - 6)), x2: w, y1: cy, y2: cy, stroke: "var(--plum-2)", "stroke-width": 1.8, "stroke-dasharray": "7 4" }));
-          var cl = el("text", { x: w - 6, y: cy - 6, "text-anchor": "end", "font-size": "12", fill: "var(--plum-2)", "font-weight": "800" });
-          cl.textContent = "Coverline " + rise.coverline.toFixed(1);
-          svg.appendChild(cl);
+        var analysis = analyzeThermalShift(cyc);
+        var sh = analysis.shift;
+        if (sh) {
+          var bandX1 = Math.max(0, x(sh.preShift[0].day) - cellW / 2);
+          var ltlY = yFor(sh.ltl, h), htlY = yFor(sh.htl, h);
+          /* shaded thermal shift band between LTL and HTL */
+          svg.appendChild(el("rect", { x: bandX1, y: htlY, width: w - bandX1, height: Math.max(0, ltlY - htlY), fill: "var(--plum)", opacity: "0.20" }));
+          var bandLab = el("text", { x: (bandX1 + w) / 2, y: (ltlY + htlY) / 2 + 4, "text-anchor": "middle", "font-size": "12.5", fill: "var(--plum)", "font-weight": "800", "letter-spacing": "1.5" });
+          bandLab.textContent = "THERMAL SHIFT";
+          svg.appendChild(bandLab);
+          /* LTL line — at the highest of the Pre-Shift Six */
+          svg.appendChild(el("line", { x1: bandX1, x2: w, y1: ltlY, y2: ltlY, stroke: "var(--plum)", "stroke-width": 2.2 }));
+          var ltlLab = el("text", { x: w - 6, y: ltlY + 16, "text-anchor": "end", "font-size": "12", fill: "var(--plum)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+          ltlLab.textContent = "LTL " + fmtTemp(sh.ltl) + "°F — Low Temperature Level";
+          svg.appendChild(ltlLab);
+          /* HTL line — LTL + 0.4°F */
+          svg.appendChild(el("line", { x1: bandX1, x2: w, y1: htlY, y2: htlY, stroke: "var(--danger)", "stroke-width": 2.2 }));
+          var htlLab = el("text", { x: w - 6, y: htlY - 7, "text-anchor": "end", "font-size": "12", fill: "var(--danger)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+          htlLab.textContent = "HTL " + fmtTemp(sh.htl) + "°F — High Temperature Level";
+          svg.appendChild(htlLab);
+        }
+        /* Peak Day marker on the plot */
+        if (analysis.peakDay) {
+          var pkX = x(analysis.peakDay);
+          svg.appendChild(el("line", { x1: pkX, x2: pkX, y1: 4, y2: h - 4, stroke: "var(--gold)", "stroke-width": 2, "stroke-dasharray": "5 4" }));
+          var pkBg = el("circle", { cx: pkX, cy: 16, r: 10, fill: "var(--gold)" });
+          svg.appendChild(pkBg);
+          var pkT = el("text", { x: pkX, y: 20.5, "text-anchor": "middle", "font-size": "12", fill: "#3a1f26", "font-weight": "800" });
+          pkT.textContent = "P";
+          svg.appendChild(pkT);
+          var pkLab = el("text", { x: pkX, y: h - 6, "text-anchor": "middle", "font-size": "11", fill: "var(--muted)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+          pkLab.textContent = analysis.peakIsSuggested ? "Peak Day (suggested)" : "Peak Day";
+          svg.appendChild(pkLab);
+        }
+        /* Phase 3 marker — evening of phase3Day, so the line sits at that day's right edge */
+        if (analysis.phase3Day) {
+          var p3x = analysis.phase3Day * cellW;
+          svg.appendChild(el("line", { x1: p3x, x2: p3x, y1: 0, y2: h, stroke: "var(--phase3)", "stroke-width": 2.6 }));
+          var p3Anchor = p3x > w - 190 ? "end" : "start";
+          var p3T = el("text", { x: p3x + (p3Anchor === "start" ? 6 : -6), y: 30, "text-anchor": p3Anchor, "font-size": "12", fill: "var(--phase3)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+          p3T.textContent = "Phase 3 begins — evening of Day " + analysis.phase3Day;
+          svg.appendChild(p3T);
         }
         /* temperature line */
         var pts = [];
@@ -630,8 +833,11 @@
           svg.appendChild(el("path", { d: path, fill: "none", stroke: "var(--plot-line)", "stroke-width": 2.2, "stroke-linejoin": "round" }));
         }
         pts.forEach(function (p) {
-          if (rise && p[0] === rise.firstRise) {
-            svg.appendChild(el("circle", { cx: x(p[0]), cy: yFor(p[1], h), r: 8, fill: "none", stroke: "var(--gold)", "stroke-width": 2.5 }));
+          var isRiseTemp = false;
+          if (sh) sh.rise.forEach(function (o) { if (o.day === p[0]) isRiseTemp = true; });
+          if (isRiseTemp) {
+            /* "3 Above 6" temperatures, circled like the book's charts */
+            svg.appendChild(el("circle", { cx: x(p[0]), cy: yFor(p[1], h), r: 9, fill: "none", stroke: "var(--danger)", "stroke-width": 2.4 }));
           }
           var c = el("circle", { cx: x(p[0]), cy: yFor(p[1], h), r: 4.4, fill: "var(--plot-line)", stroke: "var(--surface)", "stroke-width": 1.4 });
           c.style.cursor = "pointer";
@@ -639,6 +845,22 @@
           c.classList.add("plot-point");
           svg.appendChild(c);
         });
+        if (sh) {
+          /* "3 ABOVE 6" label above the first circled rise temperature */
+          var r0 = sh.rise[0];
+          var aLab = el("text", { x: x(r0.day), y: Math.max(12, yFor(r0.temp, h) - 16), "text-anchor": "middle", "font-size": "11.5", fill: "var(--danger)", "font-weight": "800", "letter-spacing": "1", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+          aLab.textContent = "3 ABOVE 6";
+          svg.appendChild(aLab);
+          /* Pre-Shift Six numbers: 6 to 1, right to left, under each point */
+          sh.preShift.forEach(function (o) {
+            var num = el("text", { x: x(o.day), y: Math.min(h - 4, yFor(o.temp, h) + 20), "text-anchor": "middle", "font-size": "13", fill: "var(--danger)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+            num.textContent = o.num;
+            svg.appendChild(num);
+          });
+          var psLab = el("text", { x: x(sh.preShift[0].day), y: Math.min(h - 22, yFor(sh.preShift[0].temp, h) + 38), "text-anchor": "middle", "font-size": "10.5", fill: "var(--plum)", "font-weight": "800", "letter-spacing": "0.6", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
+          psLab.textContent = "PRE-SHIFT SIX";
+          svg.appendChild(psLab);
+        }
         pw.innerHTML = "";
         pw.appendChild(svg);
       }
