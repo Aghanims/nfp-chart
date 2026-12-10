@@ -285,7 +285,7 @@
           </div>
           <div class="thermal-summary" id="thermalSummary"></div>
           <div class="chart-foot">
-            <span class="note"><strong>Peak Day</strong> is the last day of more fertile mucus before the drying up process begins. On the temperature plot, the six temperatures before the rise are numbered 6 to 1 (right to left) as the Pre-Shift Six, the three rising temperatures are circled, and the shaded band between the LTL and HTL lines is the thermal shift. Tap any day to record its signs.</span>
+            <span class="note"><strong>Peak Day</strong> is the last day with fertile mucus before it dries up. Tap any day to add your signs.</span>
             <button class="btn small" id="extendBtn">+ 5 days</button>
           </div>
         </div>
@@ -699,40 +699,33 @@
         if (!analysis) analysis = analyzeThermalShift(activeCycle());
         var sh = analysis.shift;
         if (!sh) {
-          box.innerHTML = "<h3>Thermal shift — Sympto-Thermal method</h3>" +
-            "<p>No thermal shift found yet. The chart is looking for the <strong>&ldquo;3 Above 6&rdquo;</strong>: three temperatures in a row, close to Peak Day, all higher than the six normal temperatures before them. Once it finds them, it will number the <strong>Pre-Shift Six</strong> (6 to 1, right to left), draw the <strong>LTL</strong> at the highest of those six, the <strong>HTL</strong> at LTL + 0.4&deg;F, and shade the thermal shift band between them.</p>";
+          box.innerHTML = "<h3>Thermal shift</h3>" +
+            "<p>No shift yet. The chart needs <strong>3 temperatures in a row</strong> higher than the 6 before them, near Peak Day. When it finds them, it will draw the LTL and HTL lines and shade the space between them.</p>";
           return;
         }
         var preFirst = sh.preShift[0].day, preLast = sh.preShift[sh.preShift.length - 1].day;
         var riseDays = sh.rise.map(function (o) { return o.day; }).join(", ");
-        var html = "<h3>Thermal shift — Sympto-Thermal method</h3>";
+        var html = "<h3>Thermal shift</h3>";
         html += '<div class="steps">';
-        html += '<span class="step">Pre-Shift Six: <strong>Days ' + preFirst + "&ndash;" + preLast + "</strong> (numbered 6 to 1)</span>";
-        html += '<span class="step">&ldquo;3 Above 6&rdquo;: <strong>Days ' + riseDays + "</strong></span>";
-        html += '<span class="step">LTL: <strong>' + fmtTemp(sh.ltl) + "&deg;F</strong> &mdash; highest of the Pre-Shift Six</span>";
-        html += '<span class="step">HTL: <strong>' + fmtTemp(sh.htl) + "&deg;F</strong> &mdash; LTL + 0.4&deg;F</span>";
-        html += '<span class="step"><span class="band-swatch"></span>Thermal shift: <strong>' + fmtTemp(sh.ltl) + "&ndash;" + fmtTemp(sh.htl) + "&deg;F</strong></span>";
-        if (analysis.peakDay) html += '<span class="step">Peak Day: <strong>Day ' + analysis.peakDay + "</strong>" + (analysis.peakIsSuggested ? " (suggested from mucus)" : "") + "</span>";
+        html += '<span class="step">6 low days: <strong>Days ' + preFirst + " to " + preLast + "</strong></span>";
+        html += '<span class="step">3 higher days: <strong>Days ' + riseDays + "</strong></span>";
+        html += '<span class="step">LTL: <strong>' + fmtTemp(sh.ltl) + "&deg;F</strong></span>";
+        html += '<span class="step">HTL: <strong>' + fmtTemp(sh.htl) + "&deg;F</strong></span>";
+        html += '<span class="step"><span class="band-swatch"></span>Shift: <strong>' + fmtTemp(sh.ltl) + " to " + fmtTemp(sh.htl) + "&deg;F</strong></span>";
+        if (analysis.peakDay) html += '<span class="step">Peak Day: <strong>Day ' + analysis.peakDay + "</strong>" + (analysis.peakIsSuggested ? " (suggested)" : "") + "</span>";
         html += "</div>";
         if (analysis.phase3Day) {
-          var third = analysis.postPeak[2];
           if (analysis.phase3Delayed) {
-            var fourth = analysis.postPeak[3];
-            html += "<p><strong>Phase 3 begins on the evening of Day " + analysis.phase3Day + "</strong> by the Sympto-Thermal Rule, with the extra wait: the third day of drying up after Peak Day is Day " + analysis.drying3 +
-              ", and there are three normal post-peak temperatures above the LTL (Days " + analysis.postPeak.slice(0, 3).map(function (o) { return o.day; }).join(", ") +
-              "), but the third (" + fmtTemp(third.temp) + "&deg;F, Day " + third.day + ") is below the HTL (" + fmtTemp(sh.htl) + "&deg;F), so Phase 3 waited one additional day for another temperature above the LTL — Day " + fourth.day + " (" + fmtTemp(fourth.temp) + "&deg;F). A vertical line marks it on the plot.</p>";
+            html += "<p><strong>Phase 3 starts the evening of Day " + analysis.phase3Day + ".</strong> The 3rd higher temperature was a little low, so it waited one extra day.</p>";
           } else {
-            html += "<p><strong>Phase 3 begins on the evening of Day " + analysis.phase3Day + "</strong> by the Sympto-Thermal Rule: the third day of drying up after Peak Day is Day " + analysis.drying3 +
-              ", and there are three normal post-peak temperatures above the LTL (Days " + analysis.postPeak.slice(0, 3).map(function (o) { return o.day; }).join(", ") +
-              "), with the third (" + fmtTemp(third.temp) + "&deg;F) at or above the HTL. A vertical line marks it on the plot.</p>";
+            html += "<p><strong>Phase 3 starts the evening of Day " + analysis.phase3Day + ".</strong></p>";
           }
         } else if (!analysis.peakDay) {
-          html += "<p>The thermal shift is confirmed, so ovulation has already occurred. <strong>Phase 3 can't be dated yet</strong> — the Sympto-Thermal Rule also needs a Peak Day. Mark Peak Day (or record mucus so the chart can suggest it) and the Phase 3 start will appear here.</p>";
+          html += "<p>Shift found. Ovulation has happened. <strong>Phase 3 needs a Peak Day first.</strong> Mark Peak Day and the start will show here.</p>";
         } else if (analysis.phase3Pending === "below-htl") {
-          html += "<p><strong>Phase 3 has not begun yet:</strong> the third post-peak temperature above the LTL (" + fmtTemp(analysis.postPeak[2].temp) + "&deg;F) is below the HTL (" + fmtTemp(sh.htl) + "&deg;F), so by the Sympto-Thermal Rule you wait one additional day for another temperature above the LTL.</p>";
+          html += "<p><strong>Phase 3 has not started yet.</strong> One more higher temperature is needed.</p>";
         } else {
-          html += "<p><strong>Phase 3 has not begun yet:</strong> the Sympto-Thermal Rule needs three recorded days of drying up after Peak Day (Day " + analysis.peakDay + ") — so far <strong>" + analysis.dryingCount + "</strong> recorded — together with three normal post-peak temperatures above the LTL" +
-            (analysis.postPeak.length ? " — so far there " + (analysis.postPeak.length === 1 ? "is <strong>1</strong>" : "are <strong>" + analysis.postPeak.length + "</strong>") : " — so far there are <strong>none</strong>") + ". Days with no mucus recorded don't count as drying-up days.</p>";
+          html += "<p><strong>Phase 3 has not started yet.</strong> It needs 3 dry days after Peak Day and 3 higher temperatures. So far: <strong>" + analysis.dryingCount + "</strong> dry days, <strong>" + analysis.postPeak.length + "</strong> higher temperatures.</p>";
         }
         box.innerHTML = html;
       }
@@ -791,12 +784,12 @@
           /* LTL line — at the highest of the Pre-Shift Six */
           svg.appendChild(el("line", { x1: bandX1, x2: w, y1: ltlY, y2: ltlY, stroke: "var(--plum)", "stroke-width": 2.2 }));
           var ltlLab = el("text", { x: w - 6, y: ltlY + 16, "text-anchor": "end", "font-size": "12", fill: "var(--plum)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
-          ltlLab.textContent = "LTL " + fmtTemp(sh.ltl) + "°F — Low Temperature Level";
+          ltlLab.textContent = "LTL " + fmtTemp(sh.ltl) + "°F";
           svg.appendChild(ltlLab);
           /* HTL line — LTL + 0.4°F */
           svg.appendChild(el("line", { x1: bandX1, x2: w, y1: htlY, y2: htlY, stroke: "var(--danger)", "stroke-width": 2.2 }));
           var htlLab = el("text", { x: w - 6, y: htlY - 7, "text-anchor": "end", "font-size": "12", fill: "var(--danger)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
-          htlLab.textContent = "HTL " + fmtTemp(sh.htl) + "°F — High Temperature Level";
+          htlLab.textContent = "HTL " + fmtTemp(sh.htl) + "°F";
           svg.appendChild(htlLab);
         }
         /* Peak Day marker on the plot */
@@ -818,7 +811,7 @@
           svg.appendChild(el("line", { x1: p3x, x2: p3x, y1: 0, y2: h, stroke: "var(--phase3)", "stroke-width": 2.6 }));
           var p3Anchor = p3x > w - 190 ? "end" : "start";
           var p3T = el("text", { x: p3x + (p3Anchor === "start" ? 6 : -6), y: 30, "text-anchor": p3Anchor, "font-size": "12", fill: "var(--phase3)", "font-weight": "800", stroke: "var(--surface)", "stroke-width": 3, "paint-order": "stroke" });
-          p3T.textContent = "Phase 3 begins — evening of Day " + analysis.phase3Day;
+          p3T.textContent = "Phase 3 starts evening of Day " + analysis.phase3Day;
           svg.appendChild(p3T);
         }
         /* temperature line */
@@ -897,12 +890,12 @@
           '<button type="button" data-val="yes" aria-pressed="' + (!!dd.coitus) + '">Yes ✓</button></div></div>';
         html += '<div class="group"><label class="glabel">Peak Day</label><div class="seg" data-key="peak">' +
           '<button type="button" data-val="" aria-pressed="' + (!dd.peak) + '">Not marked</button>' +
-          '<button type="button" data-val="yes" aria-pressed="' + (!!dd.peak) + '">Peak Day — P</button></div></div>';
+          '<button type="button" data-val="yes" aria-pressed="' + (!!dd.peak) + '">Peak Day (P)</button></div></div>';
         html += '<div class="group"><label class="glabel" for="noteInput">Note</label>' +
           '<input type="text" id="noteInput" placeholder="Optional note for this day" value="' + (dd.note ? escAttr(dd.note) : "") + '" /></div>';
         html += "</div>";
         if (sugg && !markedPeak(cyc)) {
-          html += '<p class="hint">Based on the mucus pattern, the suggested Peak Day is <strong>Day ' + sugg + "</strong> — the last day of more-fertile mucus before drying up begins. Mark it above if it matches what you observed.</p>";
+          html += '<p class="hint">Suggested Peak Day is <strong>Day ' + sugg + "</strong>. Mark it above if it looks right.</p>";
         }
         html += '<div class="editor-actions"><button class="btn danger" id="clearDayBtn">Clear this day</button></div>';
         editor.innerHTML = html;
