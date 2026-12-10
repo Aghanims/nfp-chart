@@ -293,10 +293,9 @@
         <div class="card editor" id="editor"></div>
 
         <div class="card data-row">
-          <span class="hint">Your entries are saved automatically in this browser on this device, so they will still be here when you come back. Use Copy share link to send the whole chart — all cycles and Chart Info — to someone by text; Export a JSON file as a backup that can be re-imported here later, and the CSV opens in Excel.</span>
+          <span class="hint">Entries save automatically in this browser and stay on this device. Use Copy share link to text the whole chart to someone. Export JSON for a backup you can import later.</span>
           <button class="btn primary" id="shareBtn">Copy share link</button>
           <button class="btn" id="exportBtn">Export JSON</button>
-          <button class="btn" id="csvBtn">Download CSV</button>
           <button class="btn" id="importBtn">Import JSON</button>
           <input type="file" id="importFile" accept=".json,application/json" hidden />
           <div class="share-link-box" id="shareLinkBox" hidden>
@@ -1019,7 +1018,7 @@
         inp.addEventListener("change", function () { state.info[inp.dataset.info] = inp.value; saveState(); });
       });
 
-      /* ================= export / import / csv ================= */
+      /* ================= export / import ================= */
       var statusTimer = null;
       function setStatus(msg) {
         var el = document.getElementById("statusLine");
@@ -1038,29 +1037,6 @@
       document.getElementById("exportBtn").addEventListener("click", function () {
         download("nfp-chart-export.json", JSON.stringify({ app: "nfp-chart-web", version: 1, info: state.info, cycles: state.cycles, activeId: state.activeId }, null, 2), "application/json");
         setStatus("Exported all charts and chart info as nfp-chart-export.json.");
-      });
-      document.getElementById("csvBtn").addEventListener("click", function () {
-        var cyc = activeCycle();
-        var rows = [["Day of Cycle"], ["Day of Month"], ["Day of Week"], ["Temperature (F)"], ["Menstruation"], ["Coitus"], ["Peak Day"], ["Mucus Symbol"], ["Sensation"], ["Characteristics"], ["Note"]];
-        for (var d = 1; d <= cyc.dayCount; d++) {
-          var dd = dayData(cyc, d), dt = dayDate(cyc, d);
-          rows[0].push(d);
-          rows[1].push(dt ? dt.getDate() : "");
-          rows[2].push(dt ? WD[dt.getDay()] : "");
-          rows[3].push(typeof dd.temp === "number" ? dd.temp : "");
-          rows[4].push(dd.flow || "");
-          rows[5].push(dd.coitus ? "yes" : "");
-          rows[6].push(dd.peak ? "P" : "");
-          rows[7].push(dd.mucus || "");
-          rows[8].push(dd.sensation || "");
-          rows[9].push(dd.char || "");
-          rows[10].push(dd.note ? String(dd.note).replace(/"/g, '""') : "");
-        }
-        var csv = rows.map(function (r) {
-          return r.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v + '"' : v; }).join(",");
-        }).join("\n");
-        download("nfp-chart-" + cyc.chartNum + ".csv", csv, "text/csv");
-        setStatus("Downloaded Chart #" + cyc.chartNum + " as a CSV file.");
       });
       function escAttr(s) {
         return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
