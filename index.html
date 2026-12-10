@@ -89,6 +89,15 @@
       .field input[type="number"] { width: 84px; }
       .field input[type="date"] { width: 168px; }
 
+      /* ---------- today banner ---------- */
+      .today-banner {
+        border: 1px solid var(--line-strong); border-radius: 14px;
+        background: var(--plum-soft); box-shadow: var(--shadow);
+        padding: 14px 16px; margin-bottom: 12px;
+      }
+      .today-banner .today-title { font-size: 20px; font-weight: 800; line-height: 1.3; color: var(--ink); }
+      .today-banner .today-sub { font-size: 15px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+
       .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
       .chip {
         background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
@@ -277,6 +286,8 @@
 
       <!-- ============ CHART VIEW ============ -->
       <section id="view-chart">
+        <div class="today-banner" id="todayBanner" role="status"></div>
+
         <div class="stats" id="stats"></div>
 
         <div class="card">
@@ -573,6 +584,56 @@
         var diff = Math.round((now - start) / 86400000) + 1;
         return (diff >= 1 && diff <= cyc.dayCount) ? diff : null;
       }
+      function firstMucusDay(cyc, upTo) {
+        for (var d = 1; d <= upTo; d++) {
+          var m = dayData(cyc, d).mucus;
+          if (m === "less" || m === "more") return d;
+        }
+        return null;
+      }
+      /* Plain words for today, from the chart's own rules:
+         Phase 1 is Days 1 to 5 for first cycles. Phase 2 starts the
+         first day mucus appears. Phase 3 starts the evening of the
+         phase3Day from the thermal shift check. Day 6 or later with
+         no mucus yet and no Phase 3 is not clear, not Phase 1. */
+      function renderTodayBanner(analysis) {
+        var box = document.getElementById("todayBanner");
+        if (!box) return;
+        var cyc = activeCycle();
+        var tcd = todayCycleDay(cyc);
+        var title, sub;
+        if (!cyc.startDate || tcd === null) {
+          title = "Today is not in this cycle.";
+          sub = "Check the start date, or open the chart for this cycle.";
+        } else if (recordedCount(cyc) === 0) {
+          title = "Nothing is recorded yet.";
+          sub = "Add your signs for today and this will show your phase.";
+        } else {
+          if (!analysis) analysis = analyzeThermalShift(cyc);
+          var p3 = analysis.phase3Day;
+          var mucusDay = firstMucusDay(cyc, tcd);
+          if (p3 && tcd > p3) {
+            title = "Today is Phase 3, not fertile time.";
+            sub = "Keep charting your signs each day.";
+          } else if (p3 && tcd === p3) {
+            title = "Phase 3 starts this evening.";
+            sub = "Today is still Phase 2, fertile time, until this evening.";
+          } else if (mucusDay !== null) {
+            title = "Today is Phase 2, fertile time.";
+            sub = "Watch your mucus and take your temperature today.";
+          } else if (tcd <= 5) {
+            title = "Today is Phase 1, not fertile time.";
+            sub = "Keep charting your signs each day.";
+          } else {
+            title = "Today is not clear yet.";
+            sub = "Check with your instructor.";
+          }
+        }
+        box.innerHTML = "";
+        var t = document.createElement("div"); t.className = "today-title"; t.textContent = title;
+        var s = document.createElement("div"); s.className = "today-sub"; s.textContent = sub;
+        box.appendChild(t); box.appendChild(s);
+      }
 
       /* ================= chart rendering ================= */
       var grid = document.getElementById("chartGrid");
@@ -690,6 +751,7 @@
         }
         if (analysis.phase3Day) chips.push("Phase 3 begins: <strong>evening of Day " + analysis.phase3Day + "</strong>");
         document.getElementById("stats").innerHTML = chips.map(function (c) { return '<span class="chip">' + c + "</span>"; }).join("");
+        renderTodayBanner(analysis);
         renderThermalSummary(analysis);
       }
 
